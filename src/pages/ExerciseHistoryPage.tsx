@@ -2,7 +2,7 @@ import { type ChangeEvent, useCallback, useEffect, useMemo, useState } from 'rea
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import type { BodyPartGroup, Exercise, Workout, WorkoutSet } from '../db/types'
 import { listBodyPartGroups } from '../data/bodyPartGroups'
-import { getExercise, updateExercise } from '../data/exercises'
+import { deleteExercise, getExercise, updateExercise } from '../data/exercises'
 import { listGyms } from '../data/gyms'
 import { getExerciseDisplayName } from '../lib/exerciseName'
 import SetClassification from '../components/ui/SetClassification'
@@ -102,6 +102,16 @@ export default function ExerciseHistoryPage() {
   const [exerciseNameDraft, setExerciseNameDraft] = useState('')
   const [exerciseNotesDraft, setExerciseNotesDraft] = useState('')
   const [stravaExerciseTypeDraft, setStravaExerciseTypeDraft] = useState('')
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [isDeleting, setIsDeleting] = useState(false)
+  const [deleteRequestId, setDeleteRequestId] = useState<string | null>(null)
+  const [deleteCountdown, setDeleteCountdown] = useState(5)
+
+  useEffect(() => {
+    if (deleteRequestId !== exerciseId || deleteCountdown <= 0) return
+    const timer = window.setTimeout(() => setDeleteCountdown((current) => current - 1), 1000)
+    return () => window.clearTimeout(timer)
+  }, [deleteRequestId, exerciseId, deleteCountdown])
 
   const loadHistory = useCallback(async () => {
     if (!exerciseId) {
@@ -354,6 +364,20 @@ export default function ExerciseHistoryPage() {
     await loadHistory()
   }
 
+  async function handleDeleteExercise() {
+    if (!exercise?.id || exercise.id !== exerciseId || deleteRequestId !== exerciseId || deleteCountdown > 0 || isDeleting) return
+    setDeleteError(null)
+    setIsDeleting(true)
+    try {
+      await deleteExercise(exercise.id)
+      navigate(-1)
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : 'Could not delete exercise.')
+      setDeleteRequestId(null)
+      setIsDeleting(false)
+    }
+  }
+
   async function handleCorrectExercise(workoutId: string, setId: string, exerciseId: string) {
     if (!exercise?.id || exerciseId === exercise.id) {
       return
@@ -425,8 +449,31 @@ export default function ExerciseHistoryPage() {
             </h1>
           )}
         </div>
+        {exercise && !exercise.isDeleted && deleteRequestId !== exerciseId && (
+          <button className="eh-delete-exercise" type="button" onClick={() => {
+            setDeleteError(null)
+            setDeleteCountdown(5)
+            setDeleteRequestId(exercise.id)
+          }}>
+            Delete Exercise
+          </button>
+        )}
       </header>
 
+      {deleteError && <p className="eh-delete-error" role="alert">{deleteError}</p>}
+      {deleteRequestId === exerciseId && (
+        <section className="eh-delete-confirmation" aria-label="Confirm exercise deletion">
+          <p>Delete this exercise? Exercises with logged sets cannot be deleted.</p>
+          <div className="eh-delete-confirmation-actions">
+            <button className="eh-delete-exercise" type="button" disabled={deleteCountdown > 0 || isDeleting} onClick={() => void handleDeleteExercise()}>
+              {isDeleting ? 'Deleting...' : deleteCountdown > 0 ? `Confirm Delete (${deleteCountdown})` : 'Confirm Delete'}
+            </button>
+            <button className="eh-delete-cancel" type="button" disabled={isDeleting} onClick={() => setDeleteRequestId(null)}>
+              Cancel
+            </button>
+          </div>
+        </section>
+      )}
       <section className="eh-meta" aria-label="Exercise details">
         <label className="eh-meta-row">
           <span className="eh-meta-label">Exercise type</span>

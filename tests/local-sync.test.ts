@@ -13,7 +13,7 @@ import { supabase } from '../src/lib/supabase'
 import { automaticSync, syncData } from '../src/data/sync'
 import { closePreviousDayWorkouts } from '../src/data/workouts'
 import { getSettings, updateSettings } from '../src/data/settings'
-import { updateExercise } from '../src/data/exercises'
+import { deleteExercise, hasLoggedSets, updateExercise } from '../src/data/exercises'
 
 vi.mock('../src/lib/supabase', () => ({
   supabase: { functions: { invoke: vi.fn() }, rpc: vi.fn(), auth: { getSession: vi.fn() } },
@@ -130,6 +130,31 @@ describe('local primary storage', () => {
     await resetLocalData()
     expect(Object.values(await db.snapshot()).flat().every((row) => row.is_deleted)).toBe(true)
     expect(await db.rows('workout_sets').count()).toBe(2)
+  })
+
+  it('refuses to delete an exercise with logged sets without changing its rows', async () => {
+    const { exercise, entry, set } = await workoutTree()
+    expect(await hasLoggedSets(exercise.id)).toBe(true)
+    await expect(deleteExercise(exercise.id)).rejects.toThrow('Cannot delete exercise with logged sets.')
+    expect(await db.rows('exercises').get(exercise.id)).toMatchObject({ is_deleted: false })
+    expect(await db.rows('workout_exercises').get(entry.id)).toMatchObject({ is_deleted: false })
+    expect(await db.rows('workout_sets').get(set.id)).toMatchObject({ is_deleted: false })
+  })
+
+  it('deletes an exercise with no active sets while preserving set tombstones', async () => {
+    const { group, exercise, entry, set } = await workoutTree()
+    const unused = await createLocalRow('exercises', {
+      name: 'Unused', body_part_group_id: group.id, machine: false, notes: null, strava_exercise_type: null, is_deleted: false,
+    })
+    await deleteExercise(unused.id)
+    expect(await db.rows('exercises').get(unused.id)).toMatchObject({ is_deleted: true, sync_status: 'pending' })
+
+    await deleteLocalRow('workout_sets', set.id)
+    expect(await hasLoggedSets(exercise.id)).toBe(false)
+    await deleteExercise(exercise.id)
+    expect(await db.rows('exercises').get(exercise.id)).toMatchObject({ is_deleted: true, sync_status: 'pending' })
+    expect(await db.rows('workout_exercises').get(entry.id)).toMatchObject({ is_deleted: true, sync_status: 'pending' })
+    expect(await db.rows('workout_sets').get(set.id)).toMatchObject({ is_deleted: true })
   })
 
   it('moves a set into an occupied set number and resequences atomically', async () => {

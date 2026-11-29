@@ -1,6 +1,6 @@
 # GymLog - Product Specification
 
-Version: 4.21
+Version: 4.23
 Last Updated: 2026-11-29
 Status: Draft
 Target Platform: Progressive Web App (PWA)
@@ -450,7 +450,7 @@ Exercises grouped by body part group, sorted alphabetically at both group and ex
 
 ## Exercise Details
 
-The Exercise Details screen is opened from Active Workout for the currently selected exercise.
+The Exercise Details screen is opened from Active Workout or Exercise Management for the selected exercise.
 
 Top section:
 
@@ -460,6 +460,7 @@ Top section:
 - body part group is shown under the `BODY PARTS` label and is editable with its label and value on one row
 - Machine is shown as an inline checkbox with a Yes/No value on the same row as its label
 - exercise note is shown and editable inline; when empty, only the `NOTE` label is shown
+- Delete Exercise requires a second confirmation after a five-second countdown and can be cancelled. Confirmation deletes an exercise only when it has no active logged sets; otherwise an error is shown. Deleted sets do not block deletion.
 
 The screen lists all sets for that exercise, including the current workout, grouped by workout.
 
@@ -490,7 +491,7 @@ Workouts are ordered with the most recent on top.
 
 ## Exercise Editor
 
-Used to create new exercises or edit existing exercises.
+Used to create new exercises.
 
 Primary flow: creating new exercises.
 
@@ -508,10 +509,6 @@ The exercise editor allows the user to assign an exercise to a body part group.
 When a machine exercise is shown in a list or title, its displayed name has ` M` appended (for example, `Lat Pull Down M`). The suffix is not part of the saved or editable exercise name.
 
 The editor also provides quick navigation to body part group management.
-
-Delete action
-
-When editing an existing exercise, a Delete Exercise button is available. The delete button is disabled if any sets have been logged for that exercise. When disabled, a message explains "Cannot delete exercise with logged sets. Clear all sets for this exercise first." The user must remove or reassign all logged sets before the exercise can be deleted.
 
 ---
 

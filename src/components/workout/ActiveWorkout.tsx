@@ -185,9 +185,22 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
 
   // Apply selected exercise passed from the exercise picker.
   useEffect(() => {
-    if (pendingExercise) {
-      void handleSelectExercise(pendingExercise)
-    }
+    if (!pendingExercise) return
+    let active = true
+    void getExercise(pendingExercise.id).then(async (selected) => {
+      if (!active) return
+      if (!selected) {
+        setExercise(null)
+        setWorkoutExercise(null)
+        setSetError('The selected exercise is no longer available.')
+        return
+      }
+      setSetError(null)
+      await handleSelectExercise(selected)
+    }).catch((failure: unknown) => {
+      if (active) setSetError(failure instanceof Error ? failure.message : 'Could not load selected exercise.')
+    })
+    return () => { active = false }
   }, [pendingExercise, w?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Restore in-progress state when returning to Active page.

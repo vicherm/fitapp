@@ -47,7 +47,7 @@ export async function hasLoggedSets(exerciseId: string): Promise<boolean> {
   const db = getLocalDatabase()
   const entries = await db.rows('workout_exercises').where('exercise_id').equals(exerciseId).toArray()
   for (const entry of entries) {
-    const count = await db.rows('workout_sets').where('workout_exercise_id').equals(entry.id).count()
+    const count = await db.rows('workout_sets').where('workout_exercise_id').equals(entry.id).filter((set) => !set.is_deleted).count()
     if (count > 0) {
       return true
     }
@@ -56,8 +56,15 @@ export async function hasLoggedSets(exerciseId: string): Promise<boolean> {
 }
 
 export async function deleteExercise(id: string): Promise<void> {
-  if (await hasLoggedSets(id)) {
-    throw new Error('Cannot delete exercise with logged sets.')
-  }
-  await deleteLocalRow('exercises', id)
+  const db = getLocalDatabase()
+  await db.transaction('rw', db.tables, async () => {
+    if (await hasLoggedSets(id)) {
+      throw new Error('Cannot delete exercise with logged sets.')
+    }
+    const entries = await db.rows('workout_exercises').where('exercise_id').equals(id).toArray()
+    for (const entry of entries) {
+      if (!entry.is_deleted) await deleteLocalRow('workout_exercises', entry.id)
+    }
+    await deleteLocalRow('exercises', id)
+  })
 }
