@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { BodyPartGroup, ExerciseType } from '../../db/types'
 import { listBodyPartGroups } from '../../data/bodyPartGroups'
-import { createExercise, deleteExercise, getExercise, updateExercise } from '../../data/exercises'
+import { createExercise, deleteExercise, getExercise, hasLoggedSets, updateExercise } from '../../data/exercises'
 import './ExerciseEditor.css'
 
 interface Props {
@@ -21,11 +21,15 @@ export default function ExerciseEditor({ exerciseId }: Props) {
   const [stravaExerciseType, setStravaExerciseType] = useState('')
   const [groups, setGroups] = useState<BodyPartGroup[]>([])
   const [error, setError] = useState('')
+  const [hasLoggedData, setHasLoggedData] = useState(false)
 
   useEffect(() => {
     listBodyPartGroups().then(setGroups)
     if (!isNew) {
-      getExercise(exerciseId!).then((ex) => {
+      Promise.all([
+        getExercise(exerciseId!),
+        hasLoggedSets(exerciseId!),
+      ]).then(([ex, logged]) => {
         if (ex) {
           setName(ex.name)
           setBodyPartGroupId(ex.bodyPartGroupId)
@@ -34,6 +38,7 @@ export default function ExerciseEditor({ exerciseId }: Props) {
           setNotes(ex.notes ?? '')
           setStravaExerciseType(ex.stravaExerciseType ?? '')
         }
+        setHasLoggedData(logged)
       })
     }
   }, [exerciseId, isNew])
@@ -63,8 +68,12 @@ export default function ExerciseEditor({ exerciseId }: Props) {
 
   async function remove() {
     if (!exerciseId) return
-    await deleteExercise(exerciseId)
-    navigate(-1)
+    try {
+      await deleteExercise(exerciseId)
+      navigate(-1)
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Could not delete exercise.')
+    }
   }
 
   return (
@@ -158,9 +167,20 @@ export default function ExerciseEditor({ exerciseId }: Props) {
         </button>
 
         {!isNew && (
-          <button className="ee-delete-btn" onClick={remove}>
-            Delete Exercise
-          </button>
+          <>
+            <button 
+              className="ee-delete-btn" 
+              onClick={remove}
+              disabled={hasLoggedData}
+            >
+              Delete Exercise
+            </button>
+            {hasLoggedData && (
+              <p className="ee-delete-disabled-info">
+                Cannot delete exercise with logged sets. Clear all sets for this exercise first.
+              </p>
+            )}
+          </>
         )}
       </div>
     </div>

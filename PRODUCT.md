@@ -1,6 +1,6 @@
 # GymLog - Product Specification
 
-Version: 4.20
+Version: 4.21
 Last Updated: 2026-11-29
 Status: Draft
 Target Platform: Progressive Web App (PWA)
@@ -490,7 +490,7 @@ Workouts are ordered with the most recent on top.
 
 ## Exercise Editor
 
-Used to create new exercises.
+Used to create new exercises or edit existing exercises.
 
 Primary flow: creating new exercises.
 
@@ -501,12 +501,17 @@ Fields
 - exercise type (standard by default)
 - machine (yes/no, default no)
 - notes
+- Strava Exercise Type (optional, for Strava integration)
 
 The exercise editor allows the user to assign an exercise to a body part group.
 
 When a machine exercise is shown in a list or title, its displayed name has ` M` appended (for example, `Lat Pull Down M`). The suffix is not part of the saved or editable exercise name.
 
 The editor also provides quick navigation to body part group management.
+
+Delete action
+
+When editing an existing exercise, a Delete Exercise button is available. The delete button is disabled if any sets have been logged for that exercise. When disabled, a message explains "Cannot delete exercise with logged sets. Clear all sets for this exercise first." The user must remove or reassign all logged sets before the exercise can be deleted.
 
 ---
 

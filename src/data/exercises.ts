@@ -43,6 +43,21 @@ export async function updateExercise(id: string, input: Partial<Omit<Exercise, '
   })
 }
 
+export async function hasLoggedSets(exerciseId: string): Promise<boolean> {
+  const db = getLocalDatabase()
+  const entries = await db.rows('workout_exercises').where('exercise_id').equals(exerciseId).toArray()
+  for (const entry of entries) {
+    const count = await db.rows('workout_sets').where('workout_exercise_id').equals(entry.id).count()
+    if (count > 0) {
+      return true
+    }
+  }
+  return false
+}
+
 export async function deleteExercise(id: string): Promise<void> {
+  if (await hasLoggedSets(id)) {
+    throw new Error('Cannot delete exercise with logged sets.')
+  }
   await deleteLocalRow('exercises', id)
 }
