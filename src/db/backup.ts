@@ -123,6 +123,7 @@ export async function importAllDataFromJson(file: File): Promise<{ records: numb
       ...metadata(requireId(setIds, row.id), row.isDeleted),
       workout_exercise_id: requireId(entryIds, row.workoutExerciseId), set_number: row.setNumber,
       weight: row.weight, reps: row.reps, performed_at: new Date(row.timestamp).toISOString(),
+      is_warmup: row.isWarmup ?? null,
     })))
     validateSnapshot(await db.snapshot(), db.userId)
   })

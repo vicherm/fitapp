@@ -83,19 +83,21 @@ export async function getWorkoutExercise(workoutId: string, exerciseId: string):
   return (await listWorkoutExercises([workoutId])).find((row) => row.exerciseId === exerciseId) ?? null
 }
 
-export async function updateWorkoutSet(id: string, input: Partial<Pick<WorkoutSet, 'weight' | 'reps' | 'setNumber' | 'workoutExerciseId'>>): Promise<WorkoutSet> {
+export async function updateWorkoutSet(id: string, input: Partial<Pick<WorkoutSet, 'weight' | 'reps' | 'setNumber' | 'workoutExerciseId' | 'isWarmup'>>): Promise<WorkoutSet> {
   return mapWorkoutSet(await updateLocalRow('workout_sets', id, {
     ...(input.weight === undefined ? {} : { weight: input.weight }),
     ...(input.reps === undefined ? {} : { reps: input.reps }),
     ...(input.setNumber === undefined ? {} : { set_number: input.setNumber }),
     ...(input.workoutExerciseId === undefined ? {} : { workout_exercise_id: input.workoutExerciseId }),
+    ...(input.isWarmup === undefined ? {} : { is_warmup: input.isWarmup }),
   }))
 }
 
-export async function createWorkoutSet(input: Omit<WorkoutSet, 'id' | 'isDeleted'>): Promise<WorkoutSet> {
+export async function createWorkoutSet(input: Omit<WorkoutSet, 'id' | 'isDeleted' | 'isWarmup'> & { isWarmup: boolean }): Promise<WorkoutSet> {
   return mapWorkoutSet(await createLocalRow('workout_sets', {
     workout_exercise_id: input.workoutExerciseId, set_number: input.setNumber,
     weight: input.weight, reps: input.reps, performed_at: input.timestamp.toISOString(), is_deleted: false,
+    is_warmup: input.isWarmup,
   }))
 }
 

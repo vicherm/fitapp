@@ -16,6 +16,8 @@ import {
 } from '../../data/workouts'
 import type { WorkoutState } from '../../hooks/useWorkout'
 import NumericKeypad from '../ui/NumericKeypad'
+import SetClassification from '../ui/SetClassification'
+import { initialSetIsWarmup } from '../../features/setClassification'
 import {
   calculatePersonalRecords,
   calculatePersonalRecordsByGym,
@@ -40,6 +42,7 @@ interface ActiveWorkoutDraft {
   reps: string
   activeField: Field | null
   prefilledFields: Field[]
+  isWarmup?: boolean
 }
 
 function advancePrefillPosition(sequence: WorkoutSet[], position: number, weight: number): number | null {
@@ -75,6 +78,9 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
   const [workoutExercise, setWorkoutExercise] = useState<WorkoutExercise | null>(null)
   const [weight, setWeight] = useState('')
   const [reps, setReps] = useState('')
+  const [isWarmup, setIsWarmup] = useState(true)
+  const [isHistoryLoading, setIsHistoryLoading] = useState(false)
+  const [historyError, setHistoryError] = useState<string | null>(null)
   const [activeField, setActiveField] = useState<Field | null>('weight')
   const [gyms, setGyms] = useState<Gym[]>([])
   const [selectedGymId, setSelectedGymId] = useState<string | ''>('')
@@ -92,6 +98,7 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
   const isHydratingDraftRef = useRef(false)
   const prefilledFieldsRef = useRef<Set<Field>>(new Set())
   const skipNextPrefillRef = useRef(false)
+  const restoredClassificationRef = useRef(false)
   const previousSequenceRef = useRef<WorkoutSet[]>([])
   const previousSequencePositionRef = useRef(0)
   const logCooldownUntilRef = useRef(0)
@@ -203,6 +210,8 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
 
       setWeight(typeof draft.weight === 'string' ? draft.weight : '')
       setReps(typeof draft.reps === 'string' ? draft.reps : '')
+      restoredClassificationRef.current = typeof draft.isWarmup === 'boolean'
+      if (typeof draft.isWarmup === 'boolean') setIsWarmup(draft.isWarmup)
       setActiveField(
         prefilledFieldsRef.current.size === 2 || draft.activeField === null
           ? null
@@ -238,10 +247,11 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
       weight,
       reps,
       activeField,
+      isWarmup,
       prefilledFields: Array.from(prefilledFieldsRef.current),
     }
     sessionStorage.setItem(ACTIVE_WORKOUT_DRAFT_KEY, JSON.stringify(draft))
-  }, [w?.id, exercise?.id, weight, reps, activeField])
+  }, [w?.id, exercise?.id, weight, reps, activeField, isWarmup])
 
   // Load history whenever exercise or workout changes
   useEffect(() => {
@@ -254,15 +264,21 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
       setPreviousWorkoutTitles(['Previous', 'Previous'])
       previousSequenceRef.current = []
       previousSequencePositionRef.current = 0
+      setIsHistoryLoading(false)
+      setHistoryError(null)
       return
     }
 
+    let active = true
+    setIsHistoryLoading(true)
+    setHistoryError(null)
     async function loadHistory() {
       const weList = (await listWorkoutExercises()).filter((entry) => entry.exerciseId === exercise!.id!)
 
       const weIds = weList.map((we) => we.id!)
       const allSets = await listWorkoutSets(weIds)
       const allWorkouts = (await listWorkouts()).filter((workout) => weList.some((entry) => entry.workoutId === workout.id))
+      if (!active) return
       const workoutById = new Map(allWorkouts.map((workout) => [workout.id!, workout]))
       const gymIdByWorkoutExerciseId = new Map(
         weList.map((entry) => [entry.id!, workoutById.get(entry.workoutId)?.gymId]),
@@ -289,7 +305,9 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
       const priorWorkoutIds = Array.from(
         new Set(
           weList
-            .filter((we) => we.workoutId !== w!.id)
+            .filter((we) => we.workoutId !== w!.id
+              && (workoutById.get(we.workoutId)?.startTime.getTime() ?? Infinity) < w!.startTime.getTime()
+              && allSets.some((set) => set.workoutExerciseId === we.id))
             .sort((left, right) => (
               (workoutById.get(right.workoutId)?.startTime.getTime() ?? 0)
               - (workoutById.get(left.workoutId)?.startTime.getTime() ?? 0)
@@ -298,10 +316,7 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
         ),
       ).slice(0, 2)
 
-      const priorWorkouts =
-        priorWorkoutIds.length > 0
-          ? (await listWorkouts()).filter((workout) => priorWorkoutIds.includes(workout.id!))
-          : []
+      const priorWorkouts = allWorkouts.filter((workout) => priorWorkoutIds.includes(workout.id))
       const priorWorkoutById = new Map(priorWorkouts.map((workout) => [workout.id!, workout]))
 
       const previousColumns = priorWorkoutIds.map((workoutId) => {
@@ -344,6 +359,11 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
       previousSequenceRef.current = sequenceMatchingStopped ? [] : previousSequence
       previousSequencePositionRef.current = sequenceMatchingStopped ? 0 : previousSequencePosition
 
+      if (!skipNextPrefillRef.current || !restoredClassificationRef.current) {
+        setIsWarmup(initialSetIsWarmup(currentWorkoutSets, previousSequence))
+      }
+      restoredClassificationRef.current = false
+
       // Avoid overriding restored draft values once after hydration.
       if (skipNextPrefillRef.current) {
         skipNextPrefillRef.current = false
@@ -367,7 +387,12 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
       }
     }
 
-    loadHistory()
+    void loadHistory().catch((error: unknown) => {
+      if (active) setHistoryError(error instanceof Error ? error.message : 'Could not load exercise history.')
+    }).finally(() => {
+      if (active) setIsHistoryLoading(false)
+    })
+    return () => { active = false }
   }, [exercise, w])
 
   async function handleSelectExercise(ex: Exercise) {
@@ -386,7 +411,7 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
 
     const wNum = parseFloat(weight)
     const rNum = parseInt(reps, 10)
-    if (!exercise?.id || !w?.id || isNaN(wNum) || isNaN(rNum)) return
+    if (!exercise?.id || !w?.id || isHistoryLoading || historyError || isNaN(wNum) || isNaN(rNum)) return
 
     const personalRecordGroupKey = getPersonalRecordGroupKey(w.gymId, exercise.machine === true)
     const currentMaximumWeight = personalRecordsByGym.get(personalRecordGroupKey)?.maximumWeight?.weight
@@ -437,12 +462,14 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
       setNumber,
       weight: wNum,
       reps: rNum,
+      isWarmup,
       timestamp: loggedAt,
     })
     if (!hasLoggedSet) await updateWorkout(w.id, { startTime: loggedAt })
     if (saved) {
       setActiveField(null)
-      setCurrentSets((prev) => [...prev, saved])
+      setIsWarmup(saved.isWarmup ?? true)
+      setCurrentSets((prev) => prev.some((set) => set.id === saved.id) ? prev : [...prev, saved])
 
       const exerciseWorkoutExercises = (await listWorkoutExercises()).filter((entry) => entry.exerciseId === exercise!.id!)
       const exerciseSets = await listWorkoutSets(exerciseWorkoutExercises.map((entry) => entry.id!))
@@ -547,7 +574,7 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
       const target = event.target
       if (
         target instanceof HTMLElement &&
-        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
       ) {
         return
       }
@@ -578,7 +605,7 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [activeField, exercise, workoutExercise, weight, reps, currentSets.length, w])
+  }, [activeField, exercise, workoutExercise, weight, reps, isWarmup, isHistoryLoading, historyError, currentSets.length, w])
 
   function selectField(field: Field) {
     setActiveField(field)
@@ -722,6 +749,7 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
   return (
     <div className="aw">
       {error && <p role="alert">{error}</p>}
+      {historyError && <p role="alert">Could not load exercise history: {historyError}</p>}
       {notification && (
         <div className="aw-pr-notification" role="status" aria-live="polite">
           <span className="aw-pr-icon" aria-hidden="true">🏆</span>
@@ -786,6 +814,14 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
         {exercise ? getExerciseDisplayName(exercise) : 'Select Exercise'}
       </button>
 
+      <label className="aw-set-type">
+        Set type
+        <select value={isWarmup ? 'warmup' : 'working'} onChange={(event) => setIsWarmup(event.target.value === 'warmup')} disabled={!exercise || isHistoryLoading || Boolean(historyError)}>
+          <option value="warmup">Warmup</option>
+          <option value="working">Working</option>
+        </select>
+      </label>
+
       {/* Weight / reps row */}
       <div className="aw-inputs">
         <button
@@ -814,7 +850,7 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
         <button
           className="aw-log-btn"
           onClick={logSet}
-          disabled={!exercise || !w || isLogCoolingDown}
+          disabled={!exercise || !w || isLogCoolingDown || isHistoryLoading || Boolean(historyError)}
         >
           LOG
         </button>
@@ -825,28 +861,31 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
 
       {/* History */}
       {exercise?.id && (
-        <div className="aw-history">
-          {historyColumns.map((column, index) => (
-            <Link
-              key={`${index}-${column.title}`}
-              className="aw-history-card"
-              to={`/exercises/${exercise.id}`}
-            >
-              <section>
-                <h3>{column.title}</h3>
-                {column.sets.length > 0 ? (
-                  column.sets.map((s) => (
-                    <p key={s.id}>
-                      {s.weight} × {s.reps}{personalRecordsByGym.get(personalRecordGroupKeyBySetId.get(s.id!) ?? 'all')?.markedSetIds.has(s.id!) && <span className="pr-star" aria-label="Personal record"> ★</span>}
-                    </p>
-                  ))
-                ) : (
-                  <p className="aw-history-empty">No sets</p>
-                )}
-              </section>
-            </Link>
-          ))}
-        </div>
+        <>
+          <div className="aw-history">
+            {historyColumns.map((column, index) => (
+              <Link
+                key={`${index}-${column.title}`}
+                className="aw-history-card"
+                to={`/exercises/${exercise.id}`}
+              >
+                <section>
+                  <h3>{column.title}</h3>
+                  {column.sets.length > 0 ? (
+                    column.sets.map((s) => (
+                      <p key={s.id}>
+                        {s.weight} × {s.reps}{personalRecordsByGym.get(personalRecordGroupKeyBySetId.get(s.id!) ?? 'all')?.markedSetIds.has(s.id!) && <span className="pr-star" aria-label="Personal record"> ★</span>}<SetClassification isWarmup={s.isWarmup} compact />
+                      </p>
+                    ))
+                  ) : (
+                    <p className="aw-history-empty">No sets</p>
+                  )}
+                </section>
+              </Link>
+            ))}
+          </div>
+          <p className="aw-set-legend">WU: Warmup · Work: Working · ?: Unclassified</p>
+        </>
       )}
     </div>
   )

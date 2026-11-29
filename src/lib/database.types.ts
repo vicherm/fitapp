@@ -272,6 +272,7 @@ export type Database = {
           set_number: number
           weight: number
           reps: number
+          is_warmup: boolean | null
           performed_at: string
           created_at: string
           updated_at: string
@@ -285,6 +286,7 @@ export type Database = {
           set_number: number
           weight: number
           reps: number
+          is_warmup?: boolean | null
           performed_at: string
           created_at?: string
           updated_at?: string
@@ -298,6 +300,7 @@ export type Database = {
           set_number?: number
           weight?: number
           reps?: number
+          is_warmup?: boolean | null
           performed_at?: string
           created_at?: string
           updated_at?: string

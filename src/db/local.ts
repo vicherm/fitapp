@@ -40,6 +40,10 @@ export class LocalDatabase extends Dexie {
       transaction.table('settings').toCollection().modify((row) => {
         row.sync_cooldown_seconds = 3600
       }))
+    this.version(4).stores({}).upgrade((transaction) =>
+      transaction.table('workout_sets').toCollection().modify((row) => {
+        if (row.is_warmup === undefined) row.is_warmup = null
+      }))
   }
 
   rows<T extends DataTable>(name: T): Table<LocalRow<T>, string> {
@@ -160,6 +164,7 @@ export function validateSnapshot(snapshot: LocalSnapshot, userId: string): void 
     if (!Number.isInteger(row.set_number) || row.set_number <= 0 || !Number.isInteger(row.reps) || row.reps <= 0
       || !Number.isFinite(row.weight) || row.weight < 0 || row.weight > 99999.999
       || !Number.isFinite(Date.parse(row.performed_at))) throw new Error('Invalid workout set.')
+    if (row.is_warmup != null && typeof row.is_warmup !== 'boolean') throw new Error('Invalid workout set classification.')
   }
 }
 

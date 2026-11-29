@@ -282,7 +282,18 @@
 .eh-value-edit {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
+}
+
+.eh-set-type {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-h);
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 4px 6px;
 }
 
 .eh-number-input {

@@ -5,6 +5,7 @@ import { listBodyPartGroups } from '../data/bodyPartGroups'
 import { getExercise, updateExercise } from '../data/exercises'
 import { listGyms } from '../data/gyms'
 import { getExerciseDisplayName } from '../lib/exerciseName'
+import SetClassification from '../components/ui/SetClassification'
 import {
   createWorkoutExercise,
   deleteWorkoutSet,
@@ -91,6 +92,8 @@ export default function ExerciseHistoryPage() {
   const [personalRecordGroupKeyBySetId, setPersonalRecordGroupKeyBySetId] = useState<Map<string, string>>(new Map())
   const [personalRecordGymLabels, setPersonalRecordGymLabels] = useState<Map<string, string>>(new Map())
   const [editingSetId, setEditingSetId] = useState<string | null>(null)
+  const [classificationError, setClassificationError] = useState<string | null>(null)
+  const [isSavingClassification, setIsSavingClassification] = useState(false)
   const [bodyPartGroups, setBodyPartGroups] = useState<BodyPartGroup[]>([])
   const [editingMetaField, setEditingMetaField] = useState<MetaField>(null)
   const [exerciseNameDraft, setExerciseNameDraft] = useState('')
@@ -292,6 +295,19 @@ export default function ExerciseHistoryPage() {
     await refreshPersonalRecords()
   }
 
+  async function handleClassificationChange(setId: string, isWarmup: boolean) {
+    setClassificationError(null)
+    setIsSavingClassification(true)
+    try {
+      await updateWorkoutSet(setId, { isWarmup })
+      updateSetState(setId, { isWarmup })
+    } catch (error) {
+      setClassificationError(error instanceof Error ? error.message : 'Could not save set type.')
+    } finally {
+      setIsSavingClassification(false)
+    }
+  }
+
   async function handleDeleteSet(set: WorkoutSet) {
     if (!set.id) return
     await deleteWorkoutSet(set.id)
@@ -482,6 +498,7 @@ export default function ExerciseHistoryPage() {
       </section>
 
       <main className="eh-list">
+        {classificationError && <p role="alert">Could not save set type: {classificationError}</p>}
         {groups.length === 0 ? (
           <p className="eh-empty">No previous sets found.</p>
         ) : (
@@ -520,6 +537,17 @@ export default function ExerciseHistoryPage() {
                             onChange={(event) => set.id && void handleRepsChange(set.id, event)}
                             aria-label="Repetitions"
                           />
+                          <select
+                            className="eh-set-type"
+                            aria-label="Set type"
+                            value={set.isWarmup === undefined ? 'unknown' : set.isWarmup ? 'warmup' : 'working'}
+                            disabled={isSavingClassification}
+                            onChange={(event) => void handleClassificationChange(set.id, event.target.value === 'warmup')}
+                          >
+                            <option value="unknown" disabled>Unclassified</option>
+                            <option value="warmup">Warmup</option>
+                            <option value="working">Working</option>
+                          </select>
                         </div>
                         <div className="eh-actions">
                           <button
@@ -564,7 +592,7 @@ export default function ExerciseHistoryPage() {
                       </>
                     ) : (
                       <>
-                        <span className="eh-value-text">{set.weight} × {set.reps}{personalRecordsByGym.get(personalRecordGroupKeyBySetId.get(set.id!) ?? 'all')?.markedSetIds.has(set.id!) && <span className="pr-star" aria-label="Personal record"> ★</span>}</span>
+                        <span className="eh-value-text">{set.weight} × {set.reps}{personalRecordsByGym.get(personalRecordGroupKeyBySetId.get(set.id!) ?? 'all')?.markedSetIds.has(set.id!) && <span className="pr-star" aria-label="Personal record"> ★</span>}<SetClassification isWarmup={set.isWarmup} /></span>
                         <span className="eh-time">{formatSetTime(set.timestamp)}</span>
                       </>
                     )}

@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto'
+import Dexie from 'dexie'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   activateLocalDatabase, createLocalRow, deleteLocalRow, getLocalDatabase, listLocalRows,
@@ -6,7 +7,7 @@ import {
 } from '../src/db/local'
 import { emptyServerSnapshot, manualSync, pullIntoLocal, pushFromLocal } from '../src/db/sync'
 import { exportAllDataToJson, importAllDataFromJson } from '../src/db/backup'
-import { moveWorkoutSet, resequenceWorkoutSets } from '../src/data/workouts'
+import { createWorkoutSet, listWorkoutSets, moveWorkoutSet, resequenceWorkoutSets, updateWorkoutSet } from '../src/data/workouts'
 import { uploadWorkoutToStrava, downloadWorkoutStravaJson } from '../src/data/strava'
 import { supabase } from '../src/lib/supabase'
 import { automaticSync, syncData } from '../src/data/sync'
@@ -56,6 +57,28 @@ async function workoutTree() {
 }
 
 describe('local primary storage', () => {
+  it('upgrades old local sets without classifying them or changing their sync status', async () => {
+    const userId = crypto.randomUUID()
+    const old = new Dexie(`gymlog-${userId}`)
+    old.version(1).stores({
+      settings: 'id, sync_status', body_part_groups: 'id, sync_status', gyms: 'id, sync_status',
+      exercises: 'id, body_part_group_id, sync_status', workouts: 'id, gym_id, start_time, sync_status',
+      workout_exercises: 'id, workout_id, exercise_id, sync_status',
+      workout_sets: 'id, workout_exercise_id, performed_at, sync_status',
+    })
+    old.version(2).stores({ sync_metadata: 'key' })
+    old.version(3).stores({})
+    const id = crypto.randomUUID()
+    await old.table('workout_sets').add({ id, sync_status: 'pending' })
+    old.close()
+    const upgraded = new LocalDatabase(userId)
+    try {
+      expect(await upgraded.rows('workout_sets').get(id)).toMatchObject({ is_warmup: null, sync_status: 'pending' })
+    } finally {
+      await upgraded.delete()
+    }
+  })
+
   it('starts empty, persists UUID/pending writes and never uses the network', async () => {
     const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Network forbidden'))
     expect(Object.values(await db.snapshot()).every((rows) => rows.length === 0)).toBe(true)
@@ -168,6 +191,42 @@ describe('local primary storage', () => {
       expect(text).not.toContain('sync_status')
       expect(text).not.toContain('pull_cursor')
       expect(click).toHaveBeenCalledOnce()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('preserves set classifications through edits, sync and backup restore', async () => {
+    const { entry, set: legacy } = await workoutTree()
+    const working = await createWorkoutSet({
+      workoutExerciseId: entry.id, setNumber: 2, weight: 60, reps: 8,
+      timestamp: new Date('2026-10-01T09:11:00Z'), isWarmup: false,
+    })
+    expect((await listWorkoutSets([entry.id])).map((set) => set.isWarmup)).toEqual([undefined, false])
+    await updateWorkoutSet(working.id, { isWarmup: true })
+    await updateWorkoutSet(legacy.id, { isWarmup: false })
+    const push = vi.fn(async (snapshot) => snapshot)
+    await pushFromLocal(db, { push, pull: vi.fn() })
+    expect(push.mock.calls[0][0].workout_sets.find((set) => set.id === legacy.id)?.is_warmup).toBe(false)
+    expect(push.mock.calls[0][0].workout_sets.find((set) => set.id === working.id)?.is_warmup).toBe(true)
+
+    let blob: Blob | undefined
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((value) => { blob = value as Blob; return 'blob:test' })
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    vi.stubGlobal('document', { createElement: () => ({ click: vi.fn() }) })
+    try {
+      await exportAllDataToJson()
+      const backup = JSON.parse(await blob!.text())
+      const legacyBackup = backup.data.workoutSets.find((set: { id: string }) => set.id === legacy.id)
+      const workingBackup = backup.data.workoutSets.find((set: { id: string }) => set.id === working.id)
+      expect(legacyBackup.isWarmup).toBe(false)
+      expect(workingBackup.isWarmup).toBe(true)
+      delete legacyBackup.isWarmup
+      await importAllDataFromJson(new File([JSON.stringify(backup)], 'backup.json'))
+      expect((await listWorkoutSets([entry.id])).map((set) => set.isWarmup)).toEqual([undefined, true])
+      legacyBackup.isWarmup = 'warmup'
+      await expect(importAllDataFromJson(new File([JSON.stringify(backup)], 'bad.json'))).rejects.toThrow('classification')
+      expect((await listWorkoutSets([entry.id])).map((set) => set.isWarmup)).toEqual([undefined, true])
     } finally {
       vi.unstubAllGlobals()
     }

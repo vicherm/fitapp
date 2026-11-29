@@ -72,6 +72,35 @@ describe('actual PostgreSQL sync migrations', () => {
     expect(initial.data.settings[0]).not.toHaveProperty('server_revision')
   })
 
+  it('syncs classified and legacy unclassified workout sets', async () => {
+    const changes = emptyServerSnapshot()
+    const group = { ...metadata(), name: 'Classification group' }
+    const exercise = { ...metadata(), name: 'Classification exercise', body_part_group_id: group.id,
+      machine: false, notes: null, strava_exercise_type: null }
+    const workout = { ...metadata(), start_time: '2026-10-01T09:00:00Z', end_time: null, gym_id: null, note: null }
+    const entry = { ...metadata(), workout_id: workout.id, exercise_id: exercise.id, exercise_order: 0 }
+    const legacy = { ...metadata(), workout_exercise_id: entry.id, set_number: 1, reps: 8, weight: 50,
+      performed_at: '2026-10-01T09:10:00Z', is_warmup: null }
+    const working = { ...legacy, ...metadata(), set_number: 2, is_warmup: false }
+    changes.body_part_groups = [group]
+    changes.exercises = [exercise]
+    changes.workouts = [workout]
+    changes.workout_exercises = [entry]
+    changes.workout_sets = [legacy, working]
+    const saved = await push(changes)
+    expect(saved.workout_sets.find((set) => set.id === legacy.id)?.is_warmup).toBeNull()
+    expect(saved.workout_sets.find((set) => set.id === working.id)?.is_warmup).toBe(false)
+    const before = await pull()
+    changes.body_part_groups = []
+    changes.exercises = []
+    changes.workouts = []
+    changes.workout_exercises = []
+    changes.workout_sets = [{ ...working, is_warmup: true, updated_at: '2026-10-02T00:00:00Z' }]
+    await push(changes)
+    const delta = await pull(before.cursor)
+    expect(delta.data.workout_sets.find((set) => set.id === working.id)?.is_warmup).toBe(true)
+  })
+
   it('replicates cooldown settings with validation and revisions', async () => {
     const initial = await pull()
     const settings = initial.data.settings[0]

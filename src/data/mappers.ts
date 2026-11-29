@@ -75,6 +75,7 @@ export function mapWorkoutSet(row: ServerRow<'workout_sets'>): WorkoutSet {
     setNumber: row.set_number,
     weight: row.weight,
     reps: row.reps,
+    isWarmup: row.is_warmup ?? undefined,
     timestamp: new Date(row.performed_at),
   }
 }

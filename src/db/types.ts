@@ -55,5 +55,6 @@ export interface WorkoutSet {
   setNumber: number
   weight: number
   reps: number
+  isWarmup?: boolean
   timestamp: Date
 }
