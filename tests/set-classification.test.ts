@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
 import type { WorkoutSet } from '../src/db/types'
 import { initialSetIsWarmup } from '../src/features/setClassification'
+import SetClassification from '../src/components/ui/SetClassification'
 
 function set(isWarmup?: boolean): WorkoutSet {
   return {
@@ -13,6 +16,43 @@ describe('set classification prefill', () => {
   it('uses the most recent current set instead of the previous workout', () => {
     expect(initialSetIsWarmup([set(true), set(false)], [set(true)])).toBe(false)
     expect(initialSetIsWarmup([set(false), set(true)], [set(false)])).toBe(true)
+  })
+
+  describe('set classification icon', () => {
+    it.each([
+      [false, 'working', 'Working'],
+      [true, 'warmup', 'Warmup'],
+      [undefined, 'unknown', 'Unclassified'],
+    ] as const)('shows an accessible icon without visible type text', (isWarmup, type, label) => {
+      const markup = renderToStaticMarkup(createElement(SetClassification, { isWarmup }))
+      expect(markup).toContain(`aria-label="${label} set"`)
+      expect(markup).toContain(`is-${type}`)
+      expect(markup).toContain('<svg')
+      expect(markup).not.toContain(`>${label}<`)
+    })
+
+    it.each([
+      [false, true],
+      [true, false],
+      [undefined, true],
+    ] as const)('changes the classification when the icon is activated', (current, next) => {
+      const onChange = vi.fn()
+      const control = SetClassification({ isWarmup: current, onChange })
+      control.props.onClick()
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(next)
+    })
+
+    it('can preserve focus while still changing the set type', () => {
+      const onChange = vi.fn()
+      const preventDefault = vi.fn()
+      const control = SetClassification({ isWarmup: true, onChange, preserveFocus: true })
+      expect(control.props.tabIndex).toBe(-1)
+      control.props.onPointerDown({ preventDefault })
+      control.props.onClick()
+      expect(preventDefault).toHaveBeenCalledOnce()
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(false)
+      expect(SetClassification({ isWarmup: true, onChange }).props.tabIndex).toBeUndefined()
+    })
   })
 
   it('uses the first previous set for the first current set', () => {

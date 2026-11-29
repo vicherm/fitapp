@@ -1,6 +1,6 @@
 # GymLog - Product Specification
 
-Version: 4.10
+Version: 4.18
 Last Updated: 2026-11-29
 Status: Draft
 Target Platform: Progressive Web App (PWA)
@@ -336,9 +336,9 @@ If there is no previous workout containing the exercise, weight and repetitions 
 ---
 ### Set Type
 
-Each new set is marked as warmup or working, with a selector available while logging. The initial type comes from the last set of this exercise in the current workout; for its first set, it comes from the first set of the most recent previous workout containing the exercise. If that set is unclassified or does not exist, the default is warmup. The next set inherits the type just logged, independently of weight and repetition suggestions.
+Each new set is marked as warmup or working. The borderless barbell button to the right of the exercise name toggles the type while logging and focuses LOG when it is available, without changing the active input field. The initial type comes from the last set of this exercise in the current workout; for its first set, it comes from the first set of the most recent previous workout containing the exercise. If that set is unclassified or does not exist, the default is warmup. The next set inherits the type just logged, independently of weight and repetition suggestions.
 
-Individual sets show their type in Active Workout, Exercise Details, and Workout Summary. Historical sets without a type are shown as unclassified and can be classified when editing a set in Exercise Details. Changing type does not change statistics or personal records.
+Individual sets show a white barbell for working, a dark grey barbell for warmup, and a near-black grey barbell for unclassified in Active Workout, Exercise Details, and Workout Summary. Set-list icons are right-aligned, except in Exercise Details where they appear immediately before the right-aligned set time. The icons have accessible type labels. In Exercise Details, the barbell button changes the type; an unclassified set first changes to warmup. Changing type does not change statistics or personal records.
 
 ---
 ### Log Button

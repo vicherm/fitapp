@@ -8,29 +8,6 @@
   margin: 0 auto;
 }
 
-.aw-set-type {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text);
-  font-size: 0.8rem;
-}
-
-.aw-set-type select {
-  padding: 5px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text-h);
-  font: inherit;
-}
-
-.aw-set-legend {
-  margin: 0;
-  color: var(--text);
-  font-size: 0.7rem;
-}
-
 .aw-pr-notification {
   position: fixed;
   top: 18px;
@@ -237,7 +214,21 @@
   border-color: var(--accent);
 }
 
+.aw-exercise-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.aw-exercise-row .set-classification-control {
+  border: 0;
+  background: transparent;
+}
+
 .aw-exercise-btn {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 1.05rem;
   font-weight: 600;
   padding: 10px 12px;
@@ -373,6 +364,18 @@
   font-size: 1.08rem;
   color: var(--text-h);
   margin: 1px 0;
+}
+
+.aw-history-set {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.aw-history-set > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .aw-history-empty {

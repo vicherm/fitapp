@@ -220,6 +220,7 @@
 }
 
 .eh-row:not(.is-editing) {
+  grid-template-columns: minmax(0, 1fr) auto auto;
   cursor: pointer;
 }
 
@@ -286,16 +287,6 @@
   gap: 6px;
 }
 
-.eh-set-type {
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text-h);
-  font: inherit;
-  font-size: 0.85rem;
-  padding: 4px 6px;
-}
-
 .eh-number-input {
   width: 5.1rem;
   border: 1px solid var(--border);
@@ -351,8 +342,8 @@
 
 @media (max-width: 520px) {
   .eh-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: 'values time';
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: 'values icon time';
     row-gap: 0;
   }
 
@@ -374,6 +365,10 @@
 
   .eh-time {
     grid-area: time;
+  }
+
+  .eh-row > .set-classification {
+    grid-area: icon;
   }
 
   .eh-actions {

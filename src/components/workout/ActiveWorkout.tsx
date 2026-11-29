@@ -102,6 +102,7 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
   const previousSequenceRef = useRef<WorkoutSet[]>([])
   const previousSequencePositionRef = useRef(0)
   const logCooldownUntilRef = useRef(0)
+  const logButtonRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     listGyms().then(setGyms)
@@ -574,7 +575,8 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
       const target = event.target
       if (
         target instanceof HTMLElement &&
-        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT'
+          || target.classList.contains('set-classification-control') || target.isContentEditable)
       ) {
         return
       }
@@ -802,25 +804,27 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
         </label>
       )}
 
-      {/* Exercise selector */}
-      <button
-        className="aw-exercise-btn"
-        onClick={() =>
-          navigate('/exercises', {
-            state: { workoutId: w?.id, currentExerciseId: exercise?.id },
-          })
-        }
-      >
-        {exercise ? getExerciseDisplayName(exercise) : 'Select Exercise'}
-      </button>
-
-      <label className="aw-set-type">
-        Set type
-        <select value={isWarmup ? 'warmup' : 'working'} onChange={(event) => setIsWarmup(event.target.value === 'warmup')} disabled={!exercise || isHistoryLoading || Boolean(historyError)}>
-          <option value="warmup">Warmup</option>
-          <option value="working">Working</option>
-        </select>
-      </label>
+      <div className="aw-exercise-row">
+        <button
+          className="aw-exercise-btn"
+          onClick={() =>
+            navigate('/exercises', {
+              state: { workoutId: w?.id, currentExerciseId: exercise?.id },
+            })
+          }
+        >
+          {exercise ? getExerciseDisplayName(exercise) : 'Select Exercise'}
+        </button>
+        <SetClassification
+          isWarmup={isWarmup}
+          onChange={(value) => {
+            setIsWarmup(value)
+            logButtonRef.current?.focus()
+          }}
+          disabled={!exercise || isHistoryLoading || Boolean(historyError)}
+          preserveFocus
+        />
+      </div>
 
       {/* Weight / reps row */}
       <div className="aw-inputs">
@@ -849,6 +853,7 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
 
         <button
           className="aw-log-btn"
+          ref={logButtonRef}
           onClick={logSet}
           disabled={!exercise || !w || isLogCoolingDown || isHistoryLoading || Boolean(historyError)}
         >
@@ -873,8 +878,9 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
                   <h3>{column.title}</h3>
                   {column.sets.length > 0 ? (
                     column.sets.map((s) => (
-                      <p key={s.id}>
-                        {s.weight} × {s.reps}{personalRecordsByGym.get(personalRecordGroupKeyBySetId.get(s.id!) ?? 'all')?.markedSetIds.has(s.id!) && <span className="pr-star" aria-label="Personal record"> ★</span>}<SetClassification isWarmup={s.isWarmup} compact />
+                      <p className="aw-history-set" key={s.id}>
+                        <span>{s.weight} × {s.reps}{personalRecordsByGym.get(personalRecordGroupKeyBySetId.get(s.id!) ?? 'all')?.markedSetIds.has(s.id!) && <span className="pr-star" aria-label="Personal record"> ★</span>}</span>
+                        <SetClassification isWarmup={s.isWarmup} />
                       </p>
                     ))
                   ) : (
@@ -884,7 +890,6 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
               </Link>
             ))}
           </div>
-          <p className="aw-set-legend">WU: Warmup · Work: Working · ?: Unclassified</p>
         </>
       )}
     </div>

@@ -537,17 +537,11 @@ export default function ExerciseHistoryPage() {
                             onChange={(event) => set.id && void handleRepsChange(set.id, event)}
                             aria-label="Repetitions"
                           />
-                          <select
-                            className="eh-set-type"
-                            aria-label="Set type"
-                            value={set.isWarmup === undefined ? 'unknown' : set.isWarmup ? 'warmup' : 'working'}
+                          <SetClassification
+                            isWarmup={set.isWarmup}
                             disabled={isSavingClassification}
-                            onChange={(event) => void handleClassificationChange(set.id, event.target.value === 'warmup')}
-                          >
-                            <option value="unknown" disabled>Unclassified</option>
-                            <option value="warmup">Warmup</option>
-                            <option value="working">Working</option>
-                          </select>
+                            onChange={(isWarmup) => void handleClassificationChange(set.id, isWarmup)}
+                          />
                         </div>
                         <div className="eh-actions">
                           <button
@@ -592,7 +586,8 @@ export default function ExerciseHistoryPage() {
                       </>
                     ) : (
                       <>
-                        <span className="eh-value-text">{set.weight} × {set.reps}{personalRecordsByGym.get(personalRecordGroupKeyBySetId.get(set.id!) ?? 'all')?.markedSetIds.has(set.id!) && <span className="pr-star" aria-label="Personal record"> ★</span>}<SetClassification isWarmup={set.isWarmup} /></span>
+                        <span className="eh-value-text">{set.weight} × {set.reps}{personalRecordsByGym.get(personalRecordGroupKeyBySetId.get(set.id!) ?? 'all')?.markedSetIds.has(set.id!) && <span className="pr-star" aria-label="Personal record"> ★</span>}</span>
+                        <SetClassification isWarmup={set.isWarmup} />
                         <span className="eh-time">{formatSetTime(set.timestamp)}</span>
                       </>
                     )}

@@ -423,8 +423,9 @@ export default function WorkoutSummaryPage() {
               <div className="ws-sets">
                 {exercise.sets.map((set) => (
                   <div className="ws-set-row" key={set.id}>
-                    <span>{set.weight} kg × {set.reps}{exercise.markedSetIds.has(set.id!) && <span className="pr-star" aria-label="Personal record"> ★</span>}<SetClassification isWarmup={set.isWarmup} /></span>
+                    <span>{set.weight} kg × {set.reps}{exercise.markedSetIds.has(set.id!) && <span className="pr-star" aria-label="Personal record"> ★</span>}</span>
                     <time dateTime={set.timestamp.toISOString()}>{formatTime(set.timestamp)}</time>
+                    <SetClassification isWarmup={set.isWarmup} />
                   </div>
                 ))}
               </div>
