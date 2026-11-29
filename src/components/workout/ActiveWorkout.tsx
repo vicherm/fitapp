@@ -18,6 +18,7 @@ import type { WorkoutState } from '../../hooks/useWorkout'
 import NumericKeypad from '../ui/NumericKeypad'
 import SetClassification from '../ui/SetClassification'
 import { initialSetIsWarmup } from '../../features/setClassification'
+import { formatSet, parseDuration } from '../../features/exerciseTypes'
 import {
   calculatePersonalRecords,
   calculatePersonalRecordsByGym,
@@ -31,7 +32,7 @@ interface Props {
   pendingExercise?: Exercise
 }
 
-type Field = 'weight' | 'reps'
+type Field = 'weight' | 'reps' | 'distance' | 'minutes' | 'seconds'
 const ACTIVE_WORKOUT_DRAFT_KEY = 'gymlog-active-workout-draft-v1'
 const LOG_SET_COOLDOWN_MS = 5000
 
@@ -40,12 +41,15 @@ interface ActiveWorkoutDraft {
   exerciseId?: string
   weight: string
   reps: string
+  distance?: string
+  minutes?: string
+  seconds?: string
   activeField: Field | null
   prefilledFields: Field[]
   isWarmup?: boolean
 }
 
-function advancePrefillPosition(sequence: WorkoutSet[], position: number, weight: number): number | null {
+function advancePrefillPosition(sequence: WorkoutSet[], position: number, weight: number | undefined): number | null {
   if (position >= sequence.length) return position
   if (sequence[position].weight === weight) return position + 1
 
@@ -78,6 +82,10 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
   const [workoutExercise, setWorkoutExercise] = useState<WorkoutExercise | null>(null)
   const [weight, setWeight] = useState('')
   const [reps, setReps] = useState('')
+  const [distance, setDistance] = useState('')
+  const [minutes, setMinutes] = useState('')
+  const [seconds, setSeconds] = useState('')
+  const [setError, setSetError] = useState<string | null>(null)
   const [isWarmup, setIsWarmup] = useState(true)
   const [isHistoryLoading, setIsHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState<string | null>(null)
@@ -205,18 +213,21 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
       skipNextPrefillRef.current = true
       prefilledFieldsRef.current = new Set(
         Array.isArray(draft.prefilledFields)
-          ? draft.prefilledFields.filter((field): field is Field => field === 'weight' || field === 'reps')
+          ? draft.prefilledFields.filter((field): field is Field => ['weight', 'reps', 'distance', 'minutes', 'seconds'].includes(field))
           : [],
       )
 
       setWeight(typeof draft.weight === 'string' ? draft.weight : '')
       setReps(typeof draft.reps === 'string' ? draft.reps : '')
+      setDistance(typeof draft.distance === 'string' ? draft.distance : '')
+      setMinutes(typeof draft.minutes === 'string' ? draft.minutes : '')
+      setSeconds(typeof draft.seconds === 'string' ? draft.seconds : '')
       restoredClassificationRef.current = typeof draft.isWarmup === 'boolean'
       if (typeof draft.isWarmup === 'boolean') setIsWarmup(draft.isWarmup)
       setActiveField(
-        prefilledFieldsRef.current.size === 2 || draft.activeField === null
+        draft.activeField === null
           ? null
-          : draft.activeField === 'reps' ? 'reps' : 'weight',
+          : draft.activeField && ['weight', 'reps', 'distance', 'minutes', 'seconds'].includes(draft.activeField) ? draft.activeField : 'weight',
       )
 
       if (typeof draft.exerciseId === 'string') {
@@ -247,17 +258,20 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
       exerciseId: exercise?.id,
       weight,
       reps,
+      distance,
+      minutes,
+      seconds,
       activeField,
       isWarmup,
       prefilledFields: Array.from(prefilledFieldsRef.current),
     }
     sessionStorage.setItem(ACTIVE_WORKOUT_DRAFT_KEY, JSON.stringify(draft))
-  }, [w?.id, exercise?.id, weight, reps, activeField, isWarmup])
+  }, [w?.id, exercise?.id, weight, reps, distance, minutes, seconds, activeField, isWarmup])
 
   // Load history whenever exercise or workout changes
   useEffect(() => {
     if (!exercise?.id || !w?.id) {
-    prefilledFieldsRef.current.clear()
+      prefilledFieldsRef.current.clear()
       setCurrentSets([])
       setPersonalRecordsByGym(new Map([['all', calculatePersonalRecords([])]]))
       setPersonalRecordGroupKeyBySetId(new Map())
@@ -369,6 +383,17 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
       if (skipNextPrefillRef.current) {
         skipNextPrefillRef.current = false
       } else {
+        const lastSet = currentWorkoutSets[currentWorkoutSets.length - 1] ?? previousSequence[0]
+        setDistance(lastSet?.distanceMetres === undefined ? '' : String(lastSet.distanceMetres))
+        setMinutes(lastSet?.durationSeconds === undefined ? '' : String(Math.floor(lastSet.durationSeconds / 60)))
+        setSeconds(lastSet?.durationSeconds === undefined ? '' : String(lastSet.durationSeconds % 60))
+        if (exercise?.type === 'timed') {
+          prefilledFieldsRef.current = lastSet ? new Set(['minutes', 'seconds']) : new Set()
+          setActiveField(lastSet ? null : 'minutes')
+          setWeight('')
+          setReps('')
+          return
+        }
         const suggestedSet = previousSequence[previousSequencePosition]
         setActiveField(suggestedSet || currentWorkoutSets.length > 0 ? null : 'weight')
         if (suggestedSet) {
@@ -385,6 +410,7 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
           setWeight('')
           setReps('')
         }
+        if (exercise?.type === 'distance' && lastSet?.distanceMetres !== undefined) prefilledFieldsRef.current.add('distance')
       }
     }
 
@@ -410,17 +436,27 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
   async function logSet() {
     if (Date.now() < logCooldownUntilRef.current) return
 
-    const wNum = parseFloat(weight)
-    const rNum = parseInt(reps, 10)
-    if (!exercise?.id || !w?.id || isHistoryLoading || historyError || isNaN(wNum) || isNaN(rNum)) return
+    if (!exercise?.id || !w?.id || isHistoryLoading || historyError) return
+    const wNum = Number(weight)
+    const rNum = Number(reps)
+    const dNum = Number(distance)
+    const duration = parseDuration(minutes || '0', seconds || '0')
+    if (exercise.type === 'timed' ? duration === undefined
+      : !/^\d+(\.\d+)?$/.test(weight) || !/^\d+$/.test(reps) || !Number.isFinite(wNum) || wNum > 99999.999
+        || !Number.isInteger(rNum) || rNum <= 0 || rNum > 2147483647
+        || (exercise.type === 'distance' && (!/^\d+(\.\d+)?$/.test(distance) || !Number.isFinite(dNum) || dNum <= 0))) {
+      setSetError(exercise.type === 'timed' ? 'Enter a positive duration with seconds from 0 to 59.' : 'Enter a valid weight, repetitions and any required distance.')
+      return
+    }
+    setSetError(null)
 
     const personalRecordGroupKey = getPersonalRecordGroupKey(w.gymId, exercise.machine === true)
     const currentMaximumWeight = personalRecordsByGym.get(personalRecordGroupKey)?.maximumWeight?.weight
     const warningReasons = [
-      currentMaximumWeight !== undefined && wNum > currentMaximumWeight * 1.5
+      exercise.type !== 'timed' && currentMaximumWeight !== undefined && wNum > currentMaximumWeight * 1.5
         ? `Weight is more than 50% above the current PR of ${currentMaximumWeight} kg.`
         : null,
-      rNum > 15 ? 'Repetitions are higher than 15.' : null,
+      exercise.type !== 'timed' && rNum > 15 ? 'Repetitions are higher than 15.' : null,
     ].filter((reason): reason is string => reason !== null)
 
     if (
@@ -461,8 +497,10 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
     const saved = await createWorkoutSet({
       workoutExerciseId: activeWorkoutExercise.id,
       setNumber,
-      weight: wNum,
-      reps: rNum,
+      weight: exercise.type === 'timed' ? undefined : wNum,
+      reps: exercise.type === 'timed' ? undefined : rNum,
+      durationSeconds: exercise.type === 'timed' ? duration : undefined,
+      distanceMetres: exercise.type === 'distance' ? dNum : undefined,
       isWarmup,
       timestamp: loggedAt,
     })
@@ -471,6 +509,13 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
       setActiveField(null)
       setIsWarmup(saved.isWarmup ?? true)
       setCurrentSets((prev) => prev.some((set) => set.id === saved.id) ? prev : [...prev, saved])
+      if (exercise.type === 'timed') {
+        prefilledFieldsRef.current = new Set(['minutes', 'seconds'])
+        return
+      }
+      if (exercise.type === 'distance') {
+        setDistance(String(dNum))
+      }
 
       const exerciseWorkoutExercises = (await listWorkoutExercises()).filter((entry) => entry.exerciseId === exercise!.id!)
       const exerciseSets = await listWorkoutSets(exerciseWorkoutExercises.map((entry) => entry.id!))
@@ -506,7 +551,7 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
       if (nextPosition === null) {
         previousSequenceRef.current = []
         previousSequencePositionRef.current = 0
-        prefilledFieldsRef.current = new Set(['weight', 'reps'])
+        prefilledFieldsRef.current = new Set(exercise.type === 'distance' ? ['weight', 'reps', 'distance'] : ['weight', 'reps'])
         setWeight(String(wNum))
         setReps(String(rNum))
         return
@@ -516,11 +561,11 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
       const nextSuggestedSet = sequence[nextPosition]
 
       if (nextSuggestedSet) {
-        prefilledFieldsRef.current = new Set(['weight', 'reps'])
+        prefilledFieldsRef.current = new Set(exercise.type === 'distance' ? ['weight', 'reps', 'distance'] : ['weight', 'reps'])
         setWeight(String(nextSuggestedSet.weight))
         setReps(String(nextSuggestedSet.reps))
       } else {
-        prefilledFieldsRef.current = new Set(['weight', 'reps'])
+        prefilledFieldsRef.current = new Set(exercise.type === 'distance' ? ['weight', 'reps', 'distance'] : ['weight', 'reps'])
         setWeight(String(wNum))
         setReps(String(rNum))
       }
@@ -542,15 +587,15 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
 
   function handleInputKey(key: string) {
     if (key === '') return
-    const field = activeField ?? 'weight'
+    const field = activeField ?? (exercise?.type === 'timed' ? 'minutes' : 'weight')
     setActiveField(field)
     const startsFromEmpty = prefilledFieldsRef.current.delete(field)
-    const setter = field === 'weight' ? setWeight : setReps
+    const setter = { weight: setWeight, reps: setReps, distance: setDistance, minutes: setMinutes, seconds: setSeconds }[field]
     setter((prev) => {
       const current = startsFromEmpty ? '' : prev
       if (key === '⌫') return current.slice(0, -1)
       if (key === '.' && current.includes('.')) return current
-      if (key === '.' && field === 'reps') return prev
+      if (key === '.' && field !== 'weight' && field !== 'distance') return prev
       return current + key
     })
   }
@@ -587,7 +632,7 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
         return
       }
 
-      if ((event.key === '.' || event.key === ',') && activeField !== 'reps') {
+      if ((event.key === '.' || event.key === ',') && (activeField === 'weight' || activeField === 'distance' || (activeField === null && exercise?.type !== 'timed'))) {
         event.preventDefault()
         handleInputKey('.')
         return
@@ -601,22 +646,19 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
 
       if (event.key === 'Enter') {
         event.preventDefault()
-        void logSet()
+        void logSet().catch((failure: unknown) => setSetError(failure instanceof Error ? failure.message : 'Could not log set.'))
       }
     }
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [activeField, exercise, workoutExercise, weight, reps, isWarmup, isHistoryLoading, historyError, currentSets.length, w])
+  }, [activeField, exercise, workoutExercise, weight, reps, distance, minutes, seconds, isWarmup, isHistoryLoading, historyError, currentSets.length, w])
 
   function selectField(field: Field) {
     setActiveField(field)
     prefilledFieldsRef.current.delete(field)
-    if (field === 'weight') {
-      setWeight('')
-      return
-    }
-    setReps('')
+    const setter = { weight: setWeight, reps: setReps, distance: setDistance, minutes: setMinutes, seconds: setSeconds }[field]
+    setter('')
   }
 
   function handleGymChange(gymId: string) {
@@ -752,6 +794,7 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
     <div className="aw">
       {error && <p role="alert">{error}</p>}
       {historyError && <p role="alert">Could not load exercise history: {historyError}</p>}
+      {setError && <p role="alert">{setError}</p>}
       {notification && (
         <div className="aw-pr-notification" role="status" aria-live="polite">
           <span className="aw-pr-icon" aria-hidden="true">🏆</span>
@@ -827,7 +870,15 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
       </div>
 
       {/* Weight / reps row */}
-      <div className="aw-inputs">
+      <div className={`aw-inputs ${exercise?.type === 'distance' ? 'aw-inputs-distance' : exercise?.type === 'timed' ? 'aw-inputs-timed' : ''}`}>
+        {exercise?.type === 'timed' ? <>
+          {(['minutes', 'seconds'] as const).map((field) => (
+            <button key={field} className={`aw-field ${activeField === field ? 'active' : ''}`} onClick={() => selectField(field)}>
+              <span className="aw-field-label">{field === 'minutes' ? 'min' : 'sec'}</span>
+              <span className="aw-field-value">{(field === 'minutes' ? minutes : seconds) || '0'}</span>
+            </button>
+          ))}
+        </> : <>
         <button
           className={`aw-field ${activeField === 'weight' ? 'active' : ''}`}
           onClick={() => selectField('weight')}
@@ -850,11 +901,16 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
             -
           </button>
         </div>
+        {exercise?.type === 'distance' && <button className={`aw-field ${activeField === 'distance' ? 'active' : ''}`} onClick={() => selectField('distance')}>
+          <span className="aw-field-label">m</span>
+          <span className="aw-field-value">{distance || '0'}</span>
+        </button>}
+        </>}
 
         <button
           className="aw-log-btn"
           ref={logButtonRef}
-          onClick={logSet}
+          onClick={() => void logSet().catch((failure: unknown) => setSetError(failure instanceof Error ? failure.message : 'Could not log set.'))}
           disabled={!exercise || !w || isLogCoolingDown || isHistoryLoading || Boolean(historyError)}
         >
           LOG
@@ -862,7 +918,7 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
       </div>
 
       {/* Numeric keypad */}
-      <NumericKeypad onKey={handleKeypad} showDecimal={activeField !== 'reps'} />
+      <NumericKeypad onKey={handleKeypad} showDecimal={exercise?.type !== 'timed' && (activeField === null || activeField === 'weight' || activeField === 'distance')} />
 
       {/* History */}
       {exercise?.id && (
@@ -879,7 +935,7 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
                   {column.sets.length > 0 ? (
                     column.sets.map((s) => (
                       <p className="aw-history-set" key={s.id}>
-                        <span>{s.weight} × {s.reps}{personalRecordsByGym.get(personalRecordGroupKeyBySetId.get(s.id!) ?? 'all')?.markedSetIds.has(s.id!) && <span className="pr-star" aria-label="Personal record"> ★</span>}</span>
+                        <span>{formatSet(s, exercise.type)}{personalRecordsByGym.get(personalRecordGroupKeyBySetId.get(s.id!) ?? 'all')?.markedSetIds.has(s.id!) && <span className="pr-star" aria-label="Personal record"> ★</span>}</span>
                         <SetClassification isWarmup={s.isWarmup} />
                       </p>
                     ))

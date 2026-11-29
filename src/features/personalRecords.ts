@@ -43,11 +43,12 @@ export function calculatePersonalRecords(sets: WorkoutSet[]): PersonalRecords {
   const chronologicalSets = [...sets].sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime())
 
   for (const set of chronologicalSets) {
-    const isMaximumWeight = maximumWeight === null || set.weight > maximumWeight.weight
+    if (set.weight === undefined || set.reps === undefined) continue
+    const isMaximumWeight = maximumWeight === null || set.weight > maximumWeight.weight!
     const newRepetitionRecords: number[] = []
     for (let repetitions = 1; repetitions <= set.reps; repetitions += 1) {
       const previousByRepetitions = byRepetitions.get(repetitions)
-      if (previousByRepetitions === undefined || set.weight > previousByRepetitions.weight) {
+      if (previousByRepetitions === undefined || set.weight > previousByRepetitions.weight!) {
         newRepetitionRecords.push(repetitions)
         byRepetitions.set(repetitions, set)
       }

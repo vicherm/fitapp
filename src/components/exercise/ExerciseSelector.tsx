@@ -92,6 +92,9 @@ export default function ExerciseSelector({ workoutId, currentExerciseId, correct
   const [query, setQuery] = useState('')
   const [expandedGroupIds, setExpandedGroupIds] = useState<Set<string>>(new Set())
   const [hotPicks, setHotPicks] = useState<Exercise[]>([])
+  const [correctionType, setCorrectionType] = useState<Exercise['type'] | null>(null)
+  const [correctionError, setCorrectionError] = useState('')
+  const correctionSourceId = correction?.sourceExerciseId
 
   useEffect(() => {
     void Promise.all([
@@ -107,9 +110,16 @@ export default function ExerciseSelector({ workoutId, currentExerciseId, correct
     void computeHotPicks(workoutId, currentExerciseId).then(setHotPicks)
   }, [workoutId, currentExerciseId])
 
-  const filtered = query
-    ? exercises.filter((e) => e.name.toLowerCase().includes(query.toLowerCase()))
-    : exercises
+  useEffect(() => {
+    if (!correctionSourceId) return
+    void getExercise(correctionSourceId, true).then((source) => {
+      if (!source) throw new Error('Source exercise not found.')
+      setCorrectionType(source.type)
+    }).catch((error: unknown) => setCorrectionError(error instanceof Error ? error.message : 'Could not load source exercise.'))
+  }, [correctionSourceId])
+
+  const filtered = exercises.filter((e) => (!correction || correctionType === e.type)
+    && (!query || e.name.toLowerCase().includes(query.toLowerCase())))
 
   const groupedExercises = bodyPartGroups
     .map<ExerciseGroup | null>((bodyPartGroup) => {
@@ -167,7 +177,8 @@ export default function ExerciseSelector({ workoutId, currentExerciseId, correct
       </div>
 
       <div className="es-list">
-        {query.length === 0 && hotPicks.length > 0 && (
+        {correctionError && <p role="alert">{correctionError}</p>}
+        {!correction && query.length === 0 && hotPicks.length > 0 && (
           <section className="es-hotpicks">
             <ul className="es-hotpicks-list">
               {hotPicks.map((exercise) => (

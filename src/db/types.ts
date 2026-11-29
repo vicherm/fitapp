@@ -12,12 +12,15 @@ export interface BodyPartGroup {
   name: string
 }
 
+export type ExerciseType = 'standard' | 'timed' | 'distance'
+
 export interface Exercise {
   id: string
   isDeleted: boolean
   name: string
   bodyPartGroupId: string
   machine: boolean
+  type: ExerciseType
   notes?: string
   stravaExerciseType?: string
 }
@@ -53,8 +56,10 @@ export interface WorkoutSet {
   isDeleted: boolean
   workoutExerciseId: string
   setNumber: number
-  weight: number
-  reps: number
+  weight?: number
+  reps?: number
+  durationSeconds?: number
+  distanceMetres?: number
   isWarmup?: boolean
   timestamp: Date
 }

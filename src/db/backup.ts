@@ -107,7 +107,7 @@ export async function importAllDataFromJson(file: File): Promise<{ records: numb
     await db.rows('exercises').bulkPut(exercises.map((row) => ({
       ...metadata(requireId(exerciseIds, row.id), row.isDeleted),
       name: row.name, body_part_group_id: requireId(groupIds, row.bodyPartGroupId),
-      machine: row.machine ?? false, notes: row.notes ?? null, strava_exercise_type: row.stravaExerciseType ?? null,
+      machine: row.machine ?? false, exercise_type: row.type ?? 'standard', notes: row.notes ?? null, strava_exercise_type: row.stravaExerciseType ?? null,
     })))
     await db.rows('workouts').bulkPut(workouts.map((row) => ({
       ...metadata(requireId(workoutIds, row.id), row.isDeleted),
@@ -122,7 +122,8 @@ export async function importAllDataFromJson(file: File): Promise<{ records: numb
     await db.rows('workout_sets').bulkPut(sets.map((row) => ({
       ...metadata(requireId(setIds, row.id), row.isDeleted),
       workout_exercise_id: requireId(entryIds, row.workoutExerciseId), set_number: row.setNumber,
-      weight: row.weight, reps: row.reps, performed_at: new Date(row.timestamp).toISOString(),
+      weight: row.weight ?? null, reps: row.reps ?? null, duration_seconds: row.durationSeconds ?? null,
+      distance_metres: row.distanceMetres ?? null, performed_at: new Date(row.timestamp).toISOString(),
       is_warmup: row.isWarmup ?? null,
     })))
     validateSnapshot(await db.snapshot(), db.userId)

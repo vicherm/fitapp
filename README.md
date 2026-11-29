@@ -68,6 +68,12 @@ npm run import:supabase -- --reset
 
 The reset removes this user's workout data, exercises, gyms, and body-part groups before importing again; it keeps settings. Do not run it after a successful import unless the destination data is intentionally being replaced.
 
+## One-time Farmer’s carry conversion
+
+After applying the exercise-types migration, sync all devices successfully and back up the data. Stop logging, editing, and syncing on every device until the script completes. Run `scripts/convert-farmers-carry-distance.sql` once in the Supabase SQL Editor as the table owner, then sync every device before making further changes. The script changes the single active exercise named exactly `Farmer’s carry` from standard to distance and assigns 25 metres to all its sets, including deleted sets, in one transaction. It refuses to run if the exercise is missing, ambiguous, or already converted. It temporarily disables only the exercise-type lock; normal validation and sync revisions remain enabled.
+
+Do not run the script while devices have unsynced changes or continue using a device with stale data: sync conflicts can prevent the conversion from reaching that device.
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
 Currently, two official plugins are available:

@@ -246,6 +246,14 @@
   gap: 8px;
 }
 
+.aw-inputs.aw-inputs-timed {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(82px, auto);
+}
+
+.aw-inputs.aw-inputs-distance {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px minmax(0, 1fr) minmax(64px, auto);
+}
+
 .aw-field {
   display: flex;
   flex-direction: column;

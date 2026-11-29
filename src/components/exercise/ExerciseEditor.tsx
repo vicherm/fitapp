@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import type { BodyPartGroup } from '../../db/types'
+import type { BodyPartGroup, ExerciseType } from '../../db/types'
 import { listBodyPartGroups } from '../../data/bodyPartGroups'
 import { createExercise, deleteExercise, getExercise, updateExercise } from '../../data/exercises'
 import './ExerciseEditor.css'
@@ -16,6 +16,7 @@ export default function ExerciseEditor({ exerciseId }: Props) {
   const [name, setName] = useState('')
   const [bodyPartGroupId, setBodyPartGroupId] = useState<string | ''>('')
   const [machine, setMachine] = useState(false)
+  const [type, setType] = useState<ExerciseType>('standard')
   const [notes, setNotes] = useState('')
   const [stravaExerciseType, setStravaExerciseType] = useState('')
   const [groups, setGroups] = useState<BodyPartGroup[]>([])
@@ -29,6 +30,7 @@ export default function ExerciseEditor({ exerciseId }: Props) {
           setName(ex.name)
           setBodyPartGroupId(ex.bodyPartGroupId)
           setMachine(ex.machine === true)
+          setType(ex.type)
           setNotes(ex.notes ?? '')
           setStravaExerciseType(ex.stravaExerciseType ?? '')
         }
@@ -47,12 +49,16 @@ export default function ExerciseEditor({ exerciseId }: Props) {
       return
     }
 
-    if (isNew) {
-      await createExercise({ name: trimmed, bodyPartGroupId, machine, notes: notes.trim() || undefined, stravaExerciseType: stravaExerciseType.trim() || undefined })
-    } else {
-      await updateExercise(exerciseId!, { name: trimmed, bodyPartGroupId, machine, notes: notes.trim() || undefined, stravaExerciseType: stravaExerciseType.trim() || undefined })
+    try {
+      if (isNew) {
+        await createExercise({ name: trimmed, bodyPartGroupId, machine, type, notes: notes.trim() || undefined, stravaExerciseType: stravaExerciseType.trim() || undefined })
+      } else {
+        await updateExercise(exerciseId!, { name: trimmed, bodyPartGroupId, machine, type, notes: notes.trim() || undefined, stravaExerciseType: stravaExerciseType.trim() || undefined })
+      }
+      navigate(-1)
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Could not save exercise.')
     }
-    navigate(-1)
   }
 
   async function remove() {
@@ -83,6 +89,18 @@ export default function ExerciseEditor({ exerciseId }: Props) {
             placeholder="e.g. Bench Press"
             autoFocus={isNew}
           />
+        </label>
+
+        <label className="ee-label">
+          Exercise Type
+          <select className="ee-input" value={type} onChange={(event) => {
+            const value = event.target.value
+            if (value === 'standard' || value === 'timed' || value === 'distance') setType(value)
+          }}>
+            <option value="standard">Standard (weight and reps)</option>
+            <option value="timed">Timed activity</option>
+            <option value="distance">Distance (reps, weight and metres)</option>
+          </select>
         </label>
 
         <label className="ee-machine">

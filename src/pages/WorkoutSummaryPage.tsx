@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import type { BodyPartGroup, Exercise, Gym, Workout, WorkoutSet } from '../db/types'
 import SetClassification from '../components/ui/SetClassification'
+import { formatSet } from '../features/exerciseTypes'
 import { listBodyPartGroups } from '../data/bodyPartGroups'
 import { listExercises } from '../data/exercises'
 import { getGym, listGyms } from '../data/gyms'
@@ -23,6 +24,7 @@ interface SummaryExercise {
   bodyPartName: string
   exerciseName: string
   stravaExerciseType?: string
+  type: Exercise['type']
   sets: WorkoutSet[]
   markedSetIds: Set<string>
 }
@@ -102,6 +104,7 @@ async function loadSummary(workoutId: string): Promise<WorkoutSummary | null> {
       return {
         bodyPartName: exercise ? groupById.get(exercise.bodyPartGroupId)?.name ?? 'Unassigned' : 'Unknown',
         exerciseName: exercise ? getExerciseDisplayName(exercise) : 'Unknown exercise',
+        type: exercise?.type ?? 'standard',
         stravaExerciseType: exercise?.stravaExerciseType,
         sets,
         markedSetIds: recordsByGym.get(currentGroupKey)?.markedSetIds ?? new Set(),
@@ -287,8 +290,10 @@ export default function WorkoutSummaryPage() {
   const { workout } = summary
   const exercisesWithSets = summary.exercises.filter((exercise) => exercise.sets.length > 0)
   const exercisesMissingStravaType = exercisesWithSets
-    .filter((exercise) => !exercise.stravaExerciseType?.trim())
+    .filter((exercise) => exercise.type !== 'timed' && !exercise.stravaExerciseType?.trim())
     .map((exercise) => exercise.exerciseName)
+  const timedExercises = exercisesWithSets.filter((exercise) => exercise.type === 'timed').map((exercise) => exercise.exerciseName)
+  const distanceExercises = exercisesWithSets.filter((exercise) => exercise.type === 'distance' && exercise.stravaExerciseType?.trim()).map((exercise) => exercise.exerciseName)
   const lastSetTime = exercisesWithSets
     .flatMap((exercise) => exercise.sets)
     .reduce<Date | undefined>(
@@ -409,6 +414,8 @@ export default function WorkoutSummaryPage() {
           Strava upload will skip: {exercisesMissingStravaType.join(', ')}. Set a Strava Exercise Type in Exercise Details.
         </p>
       )}
+      {timedExercises.length > 0 && <p className="ws-strava-warning">Strava upload will skip timed exercises: {timedExercises.join(', ')}.</p>}
+      {distanceExercises.length > 0 && <p className="ws-strava-warning">Strava upload includes weight and reps but not distance for: {distanceExercises.join(', ')}.</p>}
 
       <section className="ws-exercises" aria-label="Exercises">
         {exercisesWithSets.length === 0 ? (
@@ -423,7 +430,7 @@ export default function WorkoutSummaryPage() {
               <div className="ws-sets">
                 {exercise.sets.map((set) => (
                   <div className="ws-set-row" key={set.id}>
-                    <span>{set.weight} kg × {set.reps}{exercise.markedSetIds.has(set.id!) && <span className="pr-star" aria-label="Personal record"> ★</span>}</span>
+                    <span>{formatSet(set, exercise.type, true)}{exercise.markedSetIds.has(set.id!) && <span className="pr-star" aria-label="Personal record"> ★</span>}</span>
                     <time dateTime={set.timestamp.toISOString()}>{formatTime(set.timestamp)}</time>
                     <SetClassification isWarmup={set.isWarmup} />
                   </div>

@@ -30,6 +30,7 @@ export function mapExercise(row: ServerRow<'exercises'>): Exercise {
     name: row.name,
     bodyPartGroupId: row.body_part_group_id,
     machine: row.machine,
+    type: row.exercise_type ?? 'standard',
     notes: row.notes ?? undefined,
     stravaExerciseType: row.strava_exercise_type ?? undefined,
   }
@@ -73,8 +74,10 @@ export function mapWorkoutSet(row: ServerRow<'workout_sets'>): WorkoutSet {
     isDeleted: row.is_deleted,
     workoutExerciseId: row.workout_exercise_id,
     setNumber: row.set_number,
-    weight: row.weight,
-    reps: row.reps,
+    weight: row.weight ?? undefined,
+    reps: row.reps ?? undefined,
+    durationSeconds: row.duration_seconds ?? undefined,
+    distanceMetres: row.distance_metres ?? undefined,
     isWarmup: row.is_warmup ?? undefined,
     timestamp: new Date(row.performed_at),
   }

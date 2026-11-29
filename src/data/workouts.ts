@@ -83,10 +83,12 @@ export async function getWorkoutExercise(workoutId: string, exerciseId: string):
   return (await listWorkoutExercises([workoutId])).find((row) => row.exerciseId === exerciseId) ?? null
 }
 
-export async function updateWorkoutSet(id: string, input: Partial<Pick<WorkoutSet, 'weight' | 'reps' | 'setNumber' | 'workoutExerciseId' | 'isWarmup'>>): Promise<WorkoutSet> {
+export async function updateWorkoutSet(id: string, input: Partial<Pick<WorkoutSet, 'weight' | 'reps' | 'durationSeconds' | 'distanceMetres' | 'setNumber' | 'workoutExerciseId' | 'isWarmup'>>): Promise<WorkoutSet> {
   return mapWorkoutSet(await updateLocalRow('workout_sets', id, {
     ...(input.weight === undefined ? {} : { weight: input.weight }),
     ...(input.reps === undefined ? {} : { reps: input.reps }),
+    ...(input.durationSeconds === undefined ? {} : { duration_seconds: input.durationSeconds }),
+    ...(input.distanceMetres === undefined ? {} : { distance_metres: input.distanceMetres }),
     ...(input.setNumber === undefined ? {} : { set_number: input.setNumber }),
     ...(input.workoutExerciseId === undefined ? {} : { workout_exercise_id: input.workoutExerciseId }),
     ...(input.isWarmup === undefined ? {} : { is_warmup: input.isWarmup }),
@@ -96,7 +98,9 @@ export async function updateWorkoutSet(id: string, input: Partial<Pick<WorkoutSe
 export async function createWorkoutSet(input: Omit<WorkoutSet, 'id' | 'isDeleted' | 'isWarmup'> & { isWarmup: boolean }): Promise<WorkoutSet> {
   return mapWorkoutSet(await createLocalRow('workout_sets', {
     workout_exercise_id: input.workoutExerciseId, set_number: input.setNumber,
-    weight: input.weight, reps: input.reps, performed_at: input.timestamp.toISOString(), is_deleted: false,
+    weight: input.weight ?? null, reps: input.reps ?? null,
+    duration_seconds: input.durationSeconds ?? null, distance_metres: input.distanceMetres ?? null,
+    performed_at: input.timestamp.toISOString(), is_deleted: false,
     is_warmup: input.isWarmup,
   }))
 }
@@ -137,6 +141,11 @@ export async function moveWorkoutSet(id: string, targetId: string): Promise<void
     const source = set ? await db.rows('workout_exercises').get(set.workout_exercise_id) : undefined
     if (!set || set.is_deleted || !source || !target || target.is_deleted || source.workout_id !== target.workout_id) {
       throw new Error('Cannot move this set to the selected workout exercise.')
+    }
+    const sourceExercise = await db.rows('exercises').get(source.exercise_id)
+    const targetExercise = await db.rows('exercises').get(target.exercise_id)
+    if (!sourceExercise || !targetExercise || (sourceExercise.exercise_type ?? 'standard') !== (targetExercise.exercise_type ?? 'standard')) {
+      throw new Error('Sets can only be moved between exercises of the same type.')
     }
     await db.rows('workout_sets').put({
       ...set, workout_exercise_id: targetId, updated_at: nextUpdatedAt(set.updated_at), sync_status: 'pending',

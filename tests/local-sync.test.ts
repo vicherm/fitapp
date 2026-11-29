@@ -13,6 +13,7 @@ import { supabase } from '../src/lib/supabase'
 import { automaticSync, syncData } from '../src/data/sync'
 import { closePreviousDayWorkouts } from '../src/data/workouts'
 import { getSettings, updateSettings } from '../src/data/settings'
+import { updateExercise } from '../src/data/exercises'
 
 vi.mock('../src/lib/supabase', () => ({
   supabase: { functions: { invoke: vi.fn() }, rpc: vi.fn(), auth: { getSession: vi.fn() } },
@@ -70,10 +71,14 @@ describe('local primary storage', () => {
     old.version(3).stores({})
     const id = crypto.randomUUID()
     await old.table('workout_sets').add({ id, sync_status: 'pending' })
+    const exerciseId = crypto.randomUUID()
+    await old.table('exercises').add({ id: exerciseId, sync_status: 'synced' })
     old.close()
     const upgraded = new LocalDatabase(userId)
     try {
       expect(await upgraded.rows('workout_sets').get(id)).toMatchObject({ is_warmup: null, sync_status: 'pending' })
+      expect(await upgraded.rows('workout_sets').get(id)).toMatchObject({ duration_seconds: null, distance_metres: null })
+      expect(await upgraded.rows('exercises').get(exerciseId)).toMatchObject({ exercise_type: 'standard', sync_status: 'synced' })
     } finally {
       await upgraded.delete()
     }
@@ -132,6 +137,7 @@ describe('local primary storage', () => {
     const exercise = await createLocalRow('exercises', {
       name: 'Pullup', body_part_group_id: group.id, machine: false, notes: null, strava_exercise_type: null, is_deleted: false,
     })
+
     const target = await createLocalRow('workout_exercises', {
       workout_id: workout.id, exercise_id: exercise.id, exercise_order: 1, is_deleted: false,
     })
@@ -144,6 +150,60 @@ describe('local primary storage', () => {
     expect(await db.rows('workout_sets').get(other.id)).toMatchObject({ set_number: 2 })
     await resequenceWorkoutSets([other.id, set.id])
     expect(await db.rows('workout_sets').get(set.id)).toMatchObject({ set_number: 2 })
+  })
+
+  it('validates typed sets and rejects type changes and incompatible moves', async () => {
+    const { group, workout, exercise, entry, set } = await workoutTree()
+    const timed = await createLocalRow('exercises', {
+      name: 'Timed', body_part_group_id: group.id, machine: false, notes: null,
+      strava_exercise_type: null, exercise_type: 'timed', is_deleted: false,
+    })
+    const target = await createLocalRow('workout_exercises', {
+      workout_id: workout.id, exercise_id: timed.id, exercise_order: 1, is_deleted: false,
+    })
+    await expect(updateExercise(exercise.id, { type: 'distance' })).rejects.toThrow('cannot be changed')
+    await expect(moveWorkoutSet(set.id, target.id)).rejects.toThrow('same type')
+    expect(await db.rows('workout_sets').get(set.id)).toMatchObject({ workout_exercise_id: entry.id })
+    await expect(createWorkoutSet({ workoutExerciseId: target.id, setNumber: 1, timestamp: new Date(), isWarmup: true, durationSeconds: 0 })).rejects.toThrow()
+    const logged = await createWorkoutSet({ workoutExerciseId: target.id, setNumber: 1, timestamp: new Date(), isWarmup: true, durationSeconds: 65 })
+    expect(logged).toMatchObject({ durationSeconds: 65, weight: undefined, reps: undefined })
+    await updateExercise(timed.id, { type: 'timed' })
+    await expect(updateExercise(timed.id, { type: 'standard' })).rejects.toThrow('cannot be changed')
+  })
+
+  it('preserves duration and distance through sync and backup restore', async () => {
+    const { group, workout } = await workoutTree()
+    const entries = []
+    for (const [type, name] of [['timed', 'Timed'], ['distance', 'Distance']] as const) {
+      const exercise = await createLocalRow('exercises', {
+        name, body_part_group_id: group.id, machine: false, notes: null,
+        strava_exercise_type: null, exercise_type: type, is_deleted: false,
+      })
+      entries.push(await createLocalRow('workout_exercises', {
+        workout_id: workout.id, exercise_id: exercise.id, exercise_order: entries.length + 1, is_deleted: false,
+      }))
+    }
+    await createWorkoutSet({ workoutExerciseId: entries[0].id, setNumber: 1, timestamp: new Date(), isWarmup: true, durationSeconds: 65 })
+    await expect(createWorkoutSet({ workoutExerciseId: entries[1].id, setNumber: 1, timestamp: new Date(), isWarmup: false, weight: 5, reps: 2, distanceMetres: 0 })).rejects.toThrow()
+    await createWorkoutSet({ workoutExerciseId: entries[1].id, setNumber: 1, timestamp: new Date(), isWarmup: false, weight: 5, reps: 2, distanceMetres: 12.5 })
+    const push = vi.fn(async (snapshot) => snapshot)
+    await pushFromLocal(db, { push, pull: vi.fn() })
+    expect(push.mock.calls[0][0].workout_sets).toEqual(expect.arrayContaining([
+      expect.objectContaining({ duration_seconds: 65 }),
+      expect.objectContaining({ distance_metres: 12.5 }),
+    ]))
+    let blob: Blob | undefined
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((value) => { blob = value as Blob; return 'blob:test' })
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    vi.stubGlobal('document', { createElement: () => ({ click: vi.fn() }) })
+    try {
+      await exportAllDataToJson()
+      await importAllDataFromJson(new File([await blob!.text()], 'typed.json'))
+      expect((await listWorkoutSets([entries[0].id]))[0].durationSeconds).toBe(65)
+      expect((await listWorkoutSets([entries[1].id]))[0].distanceMetres).toBe(12.5)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it.each([1, 2, 3])('restores backup v%s locally and rolls invalid imports back', async (version) => {

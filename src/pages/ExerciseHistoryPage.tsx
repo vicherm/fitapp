@@ -6,6 +6,7 @@ import { getExercise, updateExercise } from '../data/exercises'
 import { listGyms } from '../data/gyms'
 import { getExerciseDisplayName } from '../lib/exerciseName'
 import SetClassification from '../components/ui/SetClassification'
+import { formatSet, parseDuration } from '../features/exerciseTypes'
 import {
   createWorkoutExercise,
   deleteWorkoutSet,
@@ -30,7 +31,7 @@ interface WorkoutGroup {
   sets: WorkoutSet[]
 }
 
-type SetDraftMap = Record<string, { weight: string; reps: string }>
+type SetDraftMap = Record<string, { weight: string; reps: string; distance: string; minutes: string; seconds: string }>
 type MetaField = 'name' | 'bodyPartGroupId' | 'notes' | 'stravaExerciseType' | null
 interface SetCorrection {
   sourceExerciseId: string
@@ -94,6 +95,8 @@ export default function ExerciseHistoryPage() {
   const [editingSetId, setEditingSetId] = useState<string | null>(null)
   const [classificationError, setClassificationError] = useState<string | null>(null)
   const [isSavingClassification, setIsSavingClassification] = useState(false)
+  const [extraSaveError, setExtraSaveError] = useState<string | null>(null)
+  const [pendingExtraSaves, setPendingExtraSaves] = useState(0)
   const [bodyPartGroups, setBodyPartGroups] = useState<BodyPartGroup[]>([])
   const [editingMetaField, setEditingMetaField] = useState<MetaField>(null)
   const [exerciseNameDraft, setExerciseNameDraft] = useState('')
@@ -192,7 +195,13 @@ export default function ExerciseHistoryPage() {
     for (const group of grouped) {
       for (const set of group.sets) {
         if (!set.id) continue
-        nextDrafts[set.id] = { weight: String(set.weight), reps: String(set.reps) }
+        nextDrafts[set.id] = {
+          weight: set.weight === undefined ? '' : String(set.weight),
+          reps: set.reps === undefined ? '' : String(set.reps),
+          distance: set.distanceMetres === undefined ? '' : String(set.distanceMetres),
+          minutes: set.durationSeconds === undefined ? '' : String(Math.floor(set.durationSeconds / 60)),
+          seconds: set.durationSeconds === undefined ? '' : String(set.durationSeconds % 60),
+        }
       }
     }
 
@@ -308,10 +317,32 @@ export default function ExerciseHistoryPage() {
     }
   }
 
+  async function handleExtraChange(set: WorkoutSet, field: 'distance' | 'minutes' | 'seconds', value: string) {
+    const draft = { ...drafts[set.id], [field]: value }
+    setDrafts((previous) => ({ ...previous, [set.id]: draft }))
+    const parsed = field === 'distance' ? parseWeightInput(value) : parseDuration(draft.minutes, draft.seconds)
+    if (parsed === null || parsed === undefined || parsed <= 0) {
+      setExtraSaveError(field === 'distance' ? 'Enter a positive distance in metres.' : 'Enter a positive duration with seconds from 0 to 59.')
+      return
+    }
+    setExtraSaveError(null)
+    setPendingExtraSaves((count) => count + 1)
+    try {
+      const patch = field === 'distance' ? { distanceMetres: parsed } : { durationSeconds: parsed }
+      await updateWorkoutSet(set.id, patch)
+      updateSetState(set.id, patch)
+    } catch (error) {
+      setExtraSaveError(error instanceof Error ? error.message : 'Could not save set.')
+    } finally {
+      setPendingExtraSaves((count) => count - 1)
+    }
+  }
+
   async function handleDeleteSet(set: WorkoutSet) {
     if (!set.id) return
     await deleteWorkoutSet(set.id)
     setEditingSetId(null)
+    setExtraSaveError(null)
 
     const remaining = (await listWorkoutSets([set.workoutExerciseId])).sort((left, right) => left.setNumber - right.setNumber)
     const resequenced = remaining.map((entry, index) => ({
@@ -325,6 +356,11 @@ export default function ExerciseHistoryPage() {
 
   async function handleCorrectExercise(workoutId: string, setId: string, exerciseId: string) {
     if (!exercise?.id || exerciseId === exercise.id) {
+      return
+    }
+    const targetExercise = await getExercise(exerciseId)
+    if (!targetExercise || targetExercise.type !== exercise.type) {
+      setClassificationError('Sets can only be moved between exercises of the same type.')
       return
     }
 
@@ -392,6 +428,21 @@ export default function ExerciseHistoryPage() {
       </header>
 
       <section className="eh-meta" aria-label="Exercise details">
+        <label className="eh-meta-row">
+          <span className="eh-meta-label">Exercise type</span>
+          <select className="eh-meta-select" value={exercise?.type ?? 'standard'} onChange={(event) => {
+            const type = event.target.value
+            if (!exercise || (type !== 'standard' && type !== 'timed' && type !== 'distance')) return
+            void updateExercise(exercise.id, { type }).then((updated) => {
+              setExercise(updated)
+              setClassificationError(null)
+            }).catch((error: unknown) => setClassificationError(error instanceof Error ? error.message : 'Could not change exercise type.'))
+          }}>
+            <option value="standard">Standard</option>
+            <option value="timed">Timed activity</option>
+            <option value="distance">Distance</option>
+          </select>
+        </label>
         <div
           className={`eh-meta-row eh-inline-meta-row ${editingMetaField === 'bodyPartGroupId' ? 'is-editing' : ''}`}
           onClick={() => editingMetaField !== 'bodyPartGroupId' && setEditingMetaField('bodyPartGroupId')}
@@ -476,7 +527,7 @@ export default function ExerciseHistoryPage() {
         </label>
       </section>
 
-      <section className="eh-records" aria-label="Current personal records">
+      {exercise?.type !== 'timed' && <section className="eh-records" aria-label="Current personal records">
         {[...personalRecordsByGym.entries()].map(([groupKey, personalRecords]) => (
           <div className="eh-record-group" key={groupKey}>
             {personalRecordsByGym.size > 1 && <h3>{personalRecordGymLabels.get(groupKey) ?? groupKey}</h3>}
@@ -495,10 +546,11 @@ export default function ExerciseHistoryPage() {
             {!personalRecords.maximumWeight && <p className="eh-empty">No records yet.</p>}
           </div>
         ))}
-      </section>
+      </section>}
 
       <main className="eh-list">
-        {classificationError && <p role="alert">Could not save set type: {classificationError}</p>}
+        {classificationError && <p role="alert">{classificationError}</p>}
+        {extraSaveError && <p role="alert">{extraSaveError}</p>}
         {groups.length === 0 ? (
           <p className="eh-empty">No previous sets found.</p>
         ) : (
@@ -510,17 +562,23 @@ export default function ExerciseHistoryPage() {
               </h2>
               {group.sets.map((set) => {
                 const isEditing = Boolean(set.id && editingSetId === set.id)
+                const draft = drafts[set.id]
+                const draftDistance = draft ? parseWeightInput(draft.distance) : null
+                const invalidExtra = exercise?.type === 'timed'
+                  ? !draft || parseDuration(draft.minutes, draft.seconds) === undefined
+                  : exercise?.type === 'distance' && (draftDistance === null || draftDistance <= 0)
                 return (
                   <div
                     key={set.id}
                     className={`eh-row ${isEditing ? 'is-editing' : ''}`}
                     onClick={() => {
-                      if (!isEditing && set.id) setEditingSetId(set.id)
+                      if (!isEditing && set.id && !extraSaveError && pendingExtraSaves === 0) setEditingSetId(set.id)
                     }}
                   >
                     {isEditing ? (
                       <>
                         <div className="eh-value-edit">
+                          {exercise?.type !== 'timed' && <>
                           <input
                             className="eh-number-input"
                             inputMode="decimal"
@@ -537,6 +595,20 @@ export default function ExerciseHistoryPage() {
                             onChange={(event) => set.id && void handleRepsChange(set.id, event)}
                             aria-label="Repetitions"
                           />
+                          </>}
+                          {exercise?.type === 'distance' && <input
+                            className="eh-number-input" inputMode="decimal" aria-label="Metres per repetition"
+                            value={drafts[set.id]?.distance ?? String(set.distanceMetres ?? '')}
+                            onChange={(event) => void handleExtraChange(set, 'distance', event.target.value)}
+                          />}
+                          {exercise?.type === 'timed' && <>
+                            <input className="eh-number-input" inputMode="numeric" aria-label="Minutes"
+                              value={drafts[set.id]?.minutes ?? ''} autoFocus
+                              onChange={(event) => void handleExtraChange(set, 'minutes', event.target.value)} />
+                            <span>:</span>
+                            <input className="eh-number-input" inputMode="numeric" aria-label="Seconds"
+                              value={drafts[set.id]?.seconds ?? ''} onChange={(event) => void handleExtraChange(set, 'seconds', event.target.value)} />
+                          </>}
                           <SetClassification
                             isWarmup={set.isWarmup}
                             disabled={isSavingClassification}
@@ -546,6 +618,7 @@ export default function ExerciseHistoryPage() {
                         <div className="eh-actions">
                           <button
                             className="eh-done"
+                            disabled={invalidExtra || pendingExtraSaves > 0 || Boolean(extraSaveError)}
                             onClick={(event) => {
                               event.stopPropagation()
                               setEditingSetId(null)
@@ -557,6 +630,7 @@ export default function ExerciseHistoryPage() {
                           <button
                             className="eh-correct-exercise"
                             type="button"
+                            disabled={invalidExtra || pendingExtraSaves > 0 || Boolean(extraSaveError)}
                             onClick={(event) => {
                               event.stopPropagation()
                               navigate('/exercises', {
@@ -586,7 +660,7 @@ export default function ExerciseHistoryPage() {
                       </>
                     ) : (
                       <>
-                        <span className="eh-value-text">{set.weight} × {set.reps}{personalRecordsByGym.get(personalRecordGroupKeyBySetId.get(set.id!) ?? 'all')?.markedSetIds.has(set.id!) && <span className="pr-star" aria-label="Personal record"> ★</span>}</span>
+                        <span className="eh-value-text">{formatSet(set, exercise?.type ?? 'standard')}{personalRecordsByGym.get(personalRecordGroupKeyBySetId.get(set.id!) ?? 'all')?.markedSetIds.has(set.id!) && <span className="pr-star" aria-label="Personal record"> ★</span>}</span>
                         <SetClassification isWarmup={set.isWarmup} />
                         <span className="eh-time">{formatSetTime(set.timestamp)}</span>
                       </>

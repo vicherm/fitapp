@@ -72,6 +72,79 @@ describe('actual PostgreSQL sync migrations', () => {
     expect(initial.data.settings[0]).not.toHaveProperty('server_revision')
   })
 
+  it('rejects the conversion when the named exercise is absent', async () => {
+    const script = await readFile(resolve('scripts', 'convert-farmers-carry-distance.sql'), 'utf8')
+    await pg.exec('reset role')
+    try {
+      await expect(pg.exec(script)).rejects.toThrow('Expected exactly one active')
+      await pg.exec('rollback')
+    } finally {
+      await pg.exec('set role authenticated')
+    }
+  })
+
+  it('converts Farmer’s carry once and makes all sets available for incremental Pull', async () => {
+    const changes = emptyServerSnapshot()
+    const group = { ...metadata(), name: 'Carry conversion group' }
+    const exercise = { ...metadata(), name: 'Farmer’s carry', body_part_group_id: group.id, machine: false, notes: null, strava_exercise_type: null }
+    const other = { ...exercise, ...metadata(), name: 'Another carry' }
+    const workout = { ...metadata(), start_time: '2026-10-01T09:00:00Z', end_time: null, gym_id: null, note: null }
+    const entry = { ...metadata(), workout_id: workout.id, exercise_id: exercise.id, exercise_order: 0 }
+    const otherEntry = { ...metadata(), workout_id: workout.id, exercise_id: other.id, exercise_order: 1 }
+    const set = { ...metadata(), workout_exercise_id: entry.id, set_number: 1, reps: 2, weight: 20, performed_at: '2026-10-01T09:10:00Z' }
+    const deletedSet = { ...set, ...metadata(), set_number: 2, is_deleted: true }
+    const otherSet = { ...set, ...metadata(), workout_exercise_id: otherEntry.id }
+    changes.body_part_groups = [group]
+    changes.exercises = [exercise, other]
+    changes.workouts = [workout]
+    changes.workout_exercises = [entry, otherEntry]
+    changes.workout_sets = [set, deletedSet, otherSet]
+    await push(changes)
+    const cursor = (await pull()).cursor
+    const script = await readFile(resolve('scripts', 'convert-farmers-carry-distance.sql'), 'utf8')
+    await pg.exec('reset role')
+    try {
+      await pg.exec(script)
+      await expect(pg.exec(script)).rejects.toThrow('already have been converted')
+      await pg.exec('rollback')
+      await expect(pg.query('update public.exercises set exercise_type = $1 where id = $2', ['distance', other.id])).rejects.toThrow('cannot be changed')
+    } finally {
+      await pg.exec('set role authenticated')
+    }
+    const delta = await pull(cursor)
+    expect(delta.data.exercises).toEqual([expect.objectContaining({ id: exercise.id, exercise_type: 'distance' })])
+    expect(delta.data.workout_sets).toHaveLength(2)
+    expect(delta.data.workout_sets).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: set.id, weight: 20, reps: 2, distance_metres: 25 }),
+      expect.objectContaining({ id: deletedSet.id, is_deleted: true, distance_metres: 25 }),
+    ]))
+    expect(delta.data.workout_sets.some((row) => row.id === otherSet.id)).toBe(false)
+  })
+
+  it('enforces exercise type and typed set shapes atomically', async () => {
+    const changes = emptyServerSnapshot()
+    const group = { ...metadata(), name: 'Typed exercise group' }
+    const standard = { ...metadata(), name: 'Typed standard', body_part_group_id: group.id, machine: false, notes: null, strava_exercise_type: null }
+    const timed = { ...standard, ...metadata(), name: 'Typed timed', exercise_type: 'timed' as const }
+    const distance = { ...standard, ...metadata(), name: 'Typed distance', exercise_type: 'distance' as const }
+    const workout = { ...metadata(), start_time: '2026-10-01T09:00:00Z', end_time: null, gym_id: null, note: null }
+    const entry = { ...metadata(), workout_id: workout.id, exercise_id: timed.id, exercise_order: 0 }
+    const set = { ...metadata(), workout_exercise_id: entry.id, set_number: 1, reps: null, weight: null, duration_seconds: 65, distance_metres: null, performed_at: '2026-10-01T09:10:00Z' }
+    changes.body_part_groups = [group]
+    changes.exercises = [standard, timed, distance]
+    changes.workouts = [workout]
+    changes.workout_exercises = [entry]
+    changes.workout_sets = [set]
+    const result = await push(changes)
+    expect(result.exercises.find((row) => row.id === standard.id)?.exercise_type).toBe('standard')
+    expect(result.workout_sets[0].duration_seconds).toBe(65)
+
+    await expect(pg.query('update public.workout_exercises set exercise_id = $1 where id = $2', [distance.id, entry.id])).rejects.toThrow('Invalid workout set')
+    await expect(pg.query('update public.exercises set exercise_type = $1 where id = $2', ['standard', timed.id])).rejects.toThrow('cannot be changed')
+    await expect(pg.query('update public.workout_sets set duration_seconds = null where id = $1', [set.id])).rejects.toThrow('Invalid workout set')
+    expect((await pg.query<{ duration_seconds: number }>('select duration_seconds from public.workout_sets where id = $1', [set.id])).rows[0].duration_seconds).toBe(65)
+  })
+
   it('syncs classified and legacy unclassified workout sets', async () => {
     const changes = emptyServerSnapshot()
     const group = { ...metadata(), name: 'Classification group' }

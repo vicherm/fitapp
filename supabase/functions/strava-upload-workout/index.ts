@@ -14,7 +14,7 @@ const admin = () => createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE
 
 type Connection = { user_id: string; access_token: string; refresh_token: string; expires_at: string }
 type WorkoutSet = { weight: number; reps: number; performed_at: string; set_number: number }
-type WorkoutExercise = { exercise_order: number; exercises: { name?: string; strava_exercise_type?: string | null } | null; workout_sets: WorkoutSet[] | null }
+type WorkoutExercise = { exercise_order: number; exercises: { name?: string; exercise_type: 'standard' | 'timed' | 'distance'; strava_exercise_type?: string | null } | null; workout_sets: WorkoutSet[] | null }
 
 type StravaSet = {
   exercise_type: string
@@ -55,7 +55,7 @@ async function refreshToken(connection: Connection) {
 
 function buildStrengthTrainingJson(startTime: string, exercises: WorkoutExercise[], activityName: string) {
   const sets: StravaSet[] = exercises
-    .filter((exercise) => Boolean(exercise.exercises?.strava_exercise_type?.trim()))
+    .filter((exercise) => exercise.exercises?.exercise_type !== 'timed' && Boolean(exercise.exercises?.strava_exercise_type?.trim()))
     .sort((left, right) => left.exercise_order - right.exercise_order)
     .flatMap((exercise) => (exercise.workout_sets ?? [])
       .sort((left, right) => left.set_number - right.set_number)
@@ -143,7 +143,7 @@ serve(async (request) => {
     const [{ data: workout, error: workoutError }, { data: workoutExercises, error: exercisesError }] = await Promise.all([
       db.from('workouts').select('id,start_time,note,gyms(name)').eq('id', workoutId).eq('user_id', user.id).eq('is_deleted', false).single(),
       db.from('workout_exercises')
-        .select('exercise_order,exercises(name,strava_exercise_type),workout_sets(weight,reps,performed_at,set_number)')
+        .select('exercise_order,exercises(name,exercise_type,strava_exercise_type),workout_sets(weight,reps,performed_at,set_number)')
         .eq('workout_id', workoutId)
         .eq('user_id', user.id)
         .eq('is_deleted', false)
@@ -158,7 +158,7 @@ serve(async (request) => {
     const gymName = (workout as { gyms?: { name?: string } | null }).gyms?.name?.trim() || 'GymLog Workout'
     const activityName = `${gymName} ${String(workout.start_time).slice(0, 10)}`
     const payload = buildStrengthTrainingJson(workout.start_time, exercises, activityName)
-    if (payload.sets.length === 0) return json({ error: 'Workout has no logged sets.' }, 400)
+    if (payload.sets.length === 0) return json({ error: 'Workout has no sets eligible for Strava upload.' }, 400)
 
     if (input.preview === true) return json({ preview: true, workoutId, payload })
 

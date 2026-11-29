@@ -44,6 +44,15 @@ export class LocalDatabase extends Dexie {
       transaction.table('workout_sets').toCollection().modify((row) => {
         if (row.is_warmup === undefined) row.is_warmup = null
       }))
+    this.version(5).stores({}).upgrade(async (transaction) => {
+      await transaction.table('exercises').toCollection().modify((row) => {
+        if (row.exercise_type === undefined) row.exercise_type = 'standard'
+      })
+      await transaction.table('workout_sets').toCollection().modify((row) => {
+        if (row.duration_seconds === undefined) row.duration_seconds = null
+        if (row.distance_metres === undefined) row.distance_metres = null
+      })
+    })
   }
 
   rows<T extends DataTable>(name: T): Table<LocalRow<T>, string> {
@@ -139,6 +148,7 @@ export function validateSnapshot(snapshot: LocalSnapshot, userId: string): void 
   }
   for (const row of snapshot.exercises) {
     if (typeof row.machine !== 'boolean') throw new Error('Invalid exercise machine flag.')
+    if (!['standard', 'timed', 'distance'].includes(row.exercise_type ?? 'standard')) throw new Error('Invalid exercise type.')
     const group = parent('body_part_groups', row.body_part_group_id)
     if (!row.is_deleted && group.is_deleted) throw new Error('Cannot use a deleted body-part group.')
   }
@@ -159,11 +169,23 @@ export function validateSnapshot(snapshot: LocalSnapshot, userId: string): void 
   }
   unique(active('workout_sets').map((row) => `${row.workout_exercise_id}:${row.set_number}`), 'Set numbers')
   for (const row of snapshot.workout_sets) {
-    const exercise = parent('workout_exercises', row.workout_exercise_id)
-    if (!row.is_deleted && exercise.is_deleted) throw new Error('An active set belongs to a deleted workout exercise. Resolve the sync conflict first.')
-    if (!Number.isInteger(row.set_number) || row.set_number <= 0 || !Number.isInteger(row.reps) || row.reps <= 0
-      || !Number.isFinite(row.weight) || row.weight < 0 || row.weight > 99999.999
-      || !Number.isFinite(Date.parse(row.performed_at))) throw new Error('Invalid workout set.')
+    const entry = snapshot.workout_exercises.find((item) => item.id === row.workout_exercise_id)
+    if (!entry) throw new Error('Missing workout exercise.')
+    if (!row.is_deleted && entry.is_deleted) throw new Error('An active set belongs to a deleted workout exercise. Resolve the sync conflict first.')
+    const exercise = snapshot.exercises.find((item) => item.id === entry.exercise_id)
+    if (!exercise) throw new Error('Missing exercise.')
+    const type = exercise.exercise_type ?? 'standard'
+    const validStrength = typeof row.weight === 'number' && Number.isFinite(row.weight) && row.weight >= 0 && row.weight <= 99999.999
+      && typeof row.reps === 'number' && Number.isInteger(row.reps) && row.reps > 0 && row.reps <= 2147483647
+    const validDuration = typeof row.duration_seconds === 'number' && Number.isInteger(row.duration_seconds)
+      && row.duration_seconds > 0 && row.duration_seconds <= 2147483647
+    const validDistance = typeof row.distance_metres === 'number' && Number.isFinite(row.distance_metres)
+      && row.distance_metres > 0
+    if (!Number.isInteger(row.set_number) || row.set_number <= 0 || !Number.isFinite(Date.parse(row.performed_at))
+      || (type === 'timed' ? !(validDuration && row.weight == null && row.reps == null && row.distance_metres == null)
+        : !(validStrength && row.duration_seconds == null && (type === 'distance' ? validDistance : row.distance_metres == null)))) {
+      throw new Error('Invalid workout set for exercise type.')
+    }
     if (row.is_warmup != null && typeof row.is_warmup !== 'boolean') throw new Error('Invalid workout set classification.')
   }
 }

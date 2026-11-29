@@ -123,6 +123,7 @@ export type Database = {
           body_part_group_id: string
           name: string
           machine: boolean
+          exercise_type: 'standard' | 'timed' | 'distance'
           notes: string | null
           strava_exercise_type: string | null
           created_at: string
@@ -136,6 +137,7 @@ export type Database = {
           body_part_group_id: string
           name: string
           machine?: boolean
+          exercise_type?: 'standard' | 'timed' | 'distance'
           notes?: string | null
           strava_exercise_type?: string | null
           created_at?: string
@@ -149,6 +151,7 @@ export type Database = {
           body_part_group_id?: string
           name?: string
           machine?: boolean
+          exercise_type?: 'standard' | 'timed' | 'distance'
           notes?: string | null
           strava_exercise_type?: string | null
           created_at?: string
@@ -270,8 +273,10 @@ export type Database = {
           user_id: string
           workout_exercise_id: string
           set_number: number
-          weight: number
-          reps: number
+          weight: number | null
+          reps: number | null
+          duration_seconds: number | null
+          distance_metres: number | null
           is_warmup: boolean | null
           performed_at: string
           created_at: string
@@ -284,8 +289,10 @@ export type Database = {
           user_id?: string
           workout_exercise_id: string
           set_number: number
-          weight: number
-          reps: number
+          weight?: number | null
+          reps?: number | null
+          duration_seconds?: number | null
+          distance_metres?: number | null
           is_warmup?: boolean | null
           performed_at: string
           created_at?: string
@@ -298,8 +305,10 @@ export type Database = {
           user_id?: string
           workout_exercise_id?: string
           set_number?: number
-          weight?: number
-          reps?: number
+          weight?: number | null
+          reps?: number | null
+          duration_seconds?: number | null
+          distance_metres?: number | null
           is_warmup?: boolean | null
           performed_at?: string
           created_at?: string

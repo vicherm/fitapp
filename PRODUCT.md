@@ -1,6 +1,6 @@
 # GymLog - Product Specification
 
-Version: 4.18
+Version: 4.20
 Last Updated: 2026-11-29
 Status: Draft
 Target Platform: Progressive Web App (PWA)
@@ -35,6 +35,8 @@ Settings, workout, exercise, gym, body-part group, workout-exercise, and workout
 
 Set classifications are synchronized and included in JSON backups. Older sets and restored backups without a classification remain unclassified.
 
+Exercise types, set durations, and distances are synchronized and included in JSON backups. Existing exercises and older backups without a type default to standard.
+
 An account-level coordinator checks local unfinished workouts on visible cold start (after authentication and local database readiness) and each return to foreground, regardless of the current route. It closes previous-day workouts locally before considering automatic Pull-Push Sync. Current-day and future-dated workouts are not auto-closed. Closure always runs even during the sync cooldown; closed rows remain pending until an eligible automatic or manual Sync. Network failure does not undo closure or block logging; a global error is shown and pending data can be retried using Sync on Home. No automatic Strava upload is triggered. Explicit Strava upload and JSON preview require the workout and its related rows to be synced first; otherwise the user is directed to press Sync on Home.
 
 Workout Summary also provides an Upload to Strava action for manually triggering the same upload. The action reports uploading, success, already-uploaded, and failure states.
@@ -43,9 +45,9 @@ Concurrent explicit uploads reserve the workout before creating a Strava activit
 
 Uploaded Strava activities are named with the workout's gym name followed by the workout date. If the workout has no gym, the name uses `GymLog Workout` followed by the workout date. A workout note is sent as the Strava activity description; changing the note later does not update an activity that was already uploaded.
 
-If a workout exercise has no Strava Exercise Type, Workout Summary warns that the exercise will be skipped during Strava upload and directs the user to configure the mapping in Exercise Details.
+Timed exercises are skipped in Strava uploads and JSON previews. Distance exercises export repetitions and weight but not distance. Workout Summary warns about both. If a non-timed workout exercise has no Strava Exercise Type, Workout Summary warns that it will be skipped and directs the user to configure the mapping in Exercise Details. A workout with no eligible sets cannot be uploaded or previewed.
 
-Exercise Editor allows an optional Strava Exercise Type value, such as `BARBELL_BENCH_PRESS`. Only exercises with this mapping are included in Strava uploads; exercises without a mapping are skipped.
+Exercise Editor allows an optional Strava Exercise Type value, such as `BARBELL_BENCH_PRESS`. Only non-timed exercises with this mapping are included in Strava uploads.
 
 ---
 
@@ -181,7 +183,7 @@ The compact Workout Summary page is opened by clicking anywhere on a workout car
 restores the same calendar month, selected date, and workout-list position. Active Workout provides a Today action that opens the current workout's summary; its back action returns to Active Workout.
 
 Its header shows the workout date, gym name, start time, and duration from workout start to the latest logged set. Below the header, exercises are listed by their earliest logged set, first to last;
- each exercise shows its body part group, exercise name, and logged sets as `kg × reps` values with each set's type and local time, on separate rows.
+ each exercise shows its body part group, exercise name, and logged set values with each set's type and local time, on separate rows.
 The Workout Summary displays the gym name as text. Clicking the name reveals a gym dropdown; the selected gym is saved on the workout and applies to all workout exercises when calculating and displaying gym-specific information. A saved workout note is displayed only when present; the user can add, edit, or explicitly delete it, and saving a blank note removes it. Workout notes are preserved in JSON backups and restores.
 
 At the end of Workout Summary, Delete Workout requires a five-second delay followed by an explicit confirmation. Confirming permanently deletes that workout and its logged sets from GymLog; an uploaded Strava activity is not deleted. Cancel abandons the deletion.
@@ -251,7 +253,7 @@ A gym must be assigned before workout logging begins. When starting a new workou
 
 The selected gym abbreviation is shown at the top left of the Active Workout screen. Tapping it opens a gym selector so the gym assigned to the active workout can be corrected without leaving the screen.
 
-The Today action at the top of Active Workout opens the current workout's summary. Exercise Details allows the exercise name, body part group, note, and Machine setting to be corrected. While editing a logged set, its time and personal-record marker are hidden, and a correction control beside Done and Delete opens the existing exercise selection screen to choose a different exercise for that set. When the target exercise already has sets in that workout, the sets are combined in recorded-time order.
+The Today action at the top of Active Workout opens the current workout's summary. Exercise Details allows the exercise name, body part group, note, and Machine setting to be corrected. While editing a logged set, its time and personal-record marker are hidden, and a correction control beside Done and Delete opens exercise selection to choose a different exercise of the same type for that set. When the target exercise already has sets in that workout, the sets are combined in recorded-time order.
 
 In Exercise Details, each workout header shows workout date and gym abbreviation, with abbreviation right-aligned in the same typography as the date.
 
@@ -261,7 +263,7 @@ The input area is compact:
 - LOG action is placed next to the input fields
 - Numeric keypad uses full available width
 
-When navigating away from Active Workout and returning within the same open workout, the in-progress state is restored (selected exercise, active field, weight/reps values, set type, and whether those values are untouched prefills), including Home -> Active navigation.
+When navigating away from Active Workout and returning within the same open workout, the in-progress state is restored (selected exercise, active field, entered values, set type, and whether those values are untouched prefills), including Home -> Active navigation.
 
 The screen contains the following elements.
 
@@ -274,6 +276,8 @@ If no exercise is selected, tapping the exercise name opens the Exercise Selecti
 The user can change the current exercise by tapping its name.
 
 After selecting an exercise, the selection is immediately transferred back to Active Workout and becomes the current exercise.
+
+Exercises have a type selected in Exercise Editor or Exercise Details: standard (weight and repetitions), timed (duration only), or distance (repetitions, weight, and metres per repetition). The type can be changed only before the exercise has any logged sets, including deleted sets. Existing exercises default to standard.
 
 Selecting the first exercise after starting a workout preserves the active workout and its selected gym.
 
@@ -305,7 +309,7 @@ Increment and decrement controls beside the field adjust the repetition count by
 
 ### Previous-Set Prefill
 
-GymLog predicts the weight and repetitions for the next set using the sets from the most recent previous workout containing the selected exercise.
+For standard and distance exercises, GymLog predicts the weight and repetitions for the next set using the sets from the most recent previous workout containing the selected exercise.
 
 When weight and repetitions are prefilled, neither field is selected for editing, including after logging a set and when restoring untouched prefills. The user can log or adjust repetitions without first selecting a field. Keypad or hardware numeric entry with neither field selected starts editing weight.
 
@@ -334,6 +338,14 @@ When the end of the previous workout sequence is reached, the weight and repetit
 If there is no previous workout containing the exercise, weight and repetitions are initially empty.
 
 ---
+
+### Duration and Distance
+
+Timed activities log minutes and seconds only. Both are whole numbers, seconds must be 0–59, and the total duration must be positive and no greater than 2147483647 seconds. A blank component is treated as zero when logging. Sets display duration as `minutes:seconds`.
+
+Distance exercises log repetitions, weight and positive decimal metres per repetition, displayed as `reps × kg × m`. The distance input is labeled `M`. Duration and distance are initially prefilled from the first set of the most recent prior workout containing that exercise; subsequent sets inherit the last set logged for that exercise in the current workout.
+
+---
 ### Set Type
 
 Each new set is marked as warmup or working. The borderless barbell button to the right of the exercise name toggles the type while logging and focuses LOG when it is available, without changing the active input field. The initial type comes from the last set of this exercise in the current workout; for its first set, it comes from the first set of the most recent previous workout containing the exercise. If that set is unclassified or does not exist, the default is warmup. The next set inherits the type just logged, independently of weight and repetition suggestions.
@@ -357,7 +369,7 @@ After logging
 
 ### Numeric Keypad
 
-A large on-screen numeric keypad is displayed while entering weight or repetitions.
+A large on-screen numeric keypad is displayed while entering set values.
 
 The keypad is optimized for one-handed operation.
 
@@ -367,7 +379,7 @@ Supported keys
 
 - `0` to `9`
 - `Backspace` and `Delete`
-- `.` or `,` for decimal weight input
+- `.` or `,` for decimal weight or distance input
 - `Enter` to log set
 
 ---
@@ -385,7 +397,7 @@ History is shown in three side-by-side columns:
 
 Previous workout columns are titled by workout date in `YYYY-MM-DD` format.
 
-Set entries (`weight × reps`) use larger text for readability while preserving compact title typography.
+Set entries use larger text for readability while preserving compact title typography.
 
 #### Current Workout
 
@@ -453,22 +465,22 @@ The screen lists all sets for that exercise, including the current workout, grou
 
 For each set, one row displays:
 
-- `kg × reps`
+- standard `kg × reps`, timed duration, or distance `reps × kg × m`
 - set time (`HH:MM`)
 - a personal-record star when applicable
 
-`kg × reps` and time are shown on the same row.
+Set values and time are shown on the same row.
 
 Set editing:
 
 - rows are initially shown in read-only mode
 - tapping a row switches only that row to editing mode
-- `kg` and `reps` are editable inline in editing mode
-- when edit mode opens, focus starts in the `kg` input
+- the fields applicable to the exercise type are editable inline in editing mode
+- when edit mode opens, focus starts in the `kg` input or the minutes input for timed sets
 - changes are saved automatically (no explicit Save button)
 - the set time and personal-record star are hidden while editing
 - Done and Delete actions are available directly in the row
-- Correct exercise beside Done and Delete opens Exercise Selection; choosing an exercise returns to Exercise Details and reassigns only that set
+- Correct exercise beside Done and Delete opens Exercise Selection; choosing an exercise of the same type returns to Exercise Details and reassigns only that set
 - on mobile, the editing inputs occupy the first row and the actions occupy a second row
 - when the target exercise already has sets in the same workout, the moved set is combined with them in recorded-time order
 
@@ -486,6 +498,7 @@ Fields
 
 - name
 - body part group
+- exercise type (standard by default)
 - machine (yes/no, default no)
 - notes
 
@@ -565,6 +578,8 @@ Otherwise, the user can
 # Personal Records
 
 GymLog tracks personal records (PRs) separately for each exercise.
+
+Timed exercises have no personal records. Distance exercises retain the weight and repetition records described below; distance does not affect them.
 
 Personal records are derived from the complete chronological history of logged sets for the exercise, including warmup, working, and unclassified sets.
 
