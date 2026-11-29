@@ -196,6 +196,14 @@ describe('local primary storage', () => {
     await expect(updateExercise(timed.id, { type: 'standard' })).rejects.toThrow('cannot be changed')
   })
 
+  it('clears a Strava mapping without clearing it when other settings change', async () => {
+    const { exercise } = await workoutTree()
+    await updateExercise(exercise.id, { machine: true })
+    expect(await db.rows('exercises').get(exercise.id)).toMatchObject({ strava_exercise_type: 'ROW' })
+    await updateExercise(exercise.id, { stravaExerciseType: undefined })
+    expect(await db.rows('exercises').get(exercise.id)).toMatchObject({ strava_exercise_type: null, sync_status: 'pending' })
+  })
+
   it('preserves duration and distance through sync and backup restore', async () => {
     const { group, workout } = await workoutTree()
     const entries = []

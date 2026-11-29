@@ -411,7 +411,7 @@ export default function WorkoutSummaryPage() {
 
       {exercisesMissingStravaType.length > 0 && (
         <p className="ws-strava-warning" role="alert">
-          Strava upload will skip: {exercisesMissingStravaType.join(', ')}. Set a Strava Exercise Type in Exercise Details.
+          Strava upload will skip: {exercisesMissingStravaType.join(', ')}. Set a Strava Exercise Type in Exercise Settings.
         </p>
       )}
       {timedExercises.length > 0 && <p className="ws-strava-warning">Strava upload will skip timed exercises: {timedExercises.join(', ')}.</p>}

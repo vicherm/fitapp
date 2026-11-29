@@ -38,6 +38,20 @@
   flex: 1;
 }
 
+.eh-settings {
+  display: flex;
+  padding: 6px;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.eh-settings svg {
+  width: 24px;
+  height: 24px;
+}
+
 .eh-delete-exercise {
   border: 1px solid #f87171;
   border-radius: 6px;

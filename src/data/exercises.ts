@@ -38,7 +38,7 @@ export async function updateExercise(id: string, input: Partial<Omit<Exercise, '
       ...(input.machine === undefined ? {} : { machine: input.machine }),
       ...(input.type === undefined ? {} : { exercise_type: input.type }),
       ...(input.notes === undefined ? {} : { notes: input.notes ?? null }),
-      ...(input.stravaExerciseType === undefined ? {} : { strava_exercise_type: input.stravaExerciseType ?? null }),
+      ...('stravaExerciseType' in input ? { strava_exercise_type: input.stravaExerciseType ?? null } : {}),
     }))
   })
 }

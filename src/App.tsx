@@ -5,6 +5,7 @@ import ExerciseEditorPage from './pages/ExerciseEditorPage'
 import BodyPartGroupEditorPage from './pages/BodyPartGroupEditorPage'
 import HomePage from './pages/HomePage'
 import ExerciseHistoryPage from './pages/ExerciseHistoryPage'
+import ExerciseSettingsPage from './pages/ExerciseSettingsPage'
 import ExerciseManagementPage from './pages/ExerciseManagementPage'
 import GymsPage from './pages/GymsPage'
 import GymEditorPage from './pages/GymEditorPage'
@@ -29,6 +30,7 @@ function App() {
         <Route path="/exercises" element={<ExerciseSelectionPage />} />
         <Route path="/exercises/:id" element={<ExerciseHistoryPage />} />
         <Route path="/exercises/:id/history" element={<ExerciseHistoryPage />} />
+        <Route path="/exercises/:id/settings" element={<ExerciseSettingsPage />} />
         <Route path="/exercises/create" element={<ExerciseEditorPage />} />
         <Route path="/exercises/new" element={<ExerciseEditorPage />} />
         <Route path="/exercises/:id/edit" element={<ExerciseHistoryPage />} />

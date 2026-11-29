@@ -1,6 +1,6 @@
 # GymLog - Product Specification
 
-Version: 4.23
+Version: 4.24
 Last Updated: 2026-11-29
 Status: Draft
 Target Platform: Progressive Web App (PWA)
@@ -45,9 +45,9 @@ Concurrent explicit uploads reserve the workout before creating a Strava activit
 
 Uploaded Strava activities are named with the workout's gym name followed by the workout date. If the workout has no gym, the name uses `GymLog Workout` followed by the workout date. A workout note is sent as the Strava activity description; changing the note later does not update an activity that was already uploaded.
 
-Timed exercises are skipped in Strava uploads and JSON previews. Distance exercises export repetitions and weight but not distance. Workout Summary warns about both. If a non-timed workout exercise has no Strava Exercise Type, Workout Summary warns that it will be skipped and directs the user to configure the mapping in Exercise Details. A workout with no eligible sets cannot be uploaded or previewed.
+Timed exercises are skipped in Strava uploads and JSON previews. Distance exercises export repetitions and weight but not distance. Workout Summary warns about both. If a non-timed workout exercise has no Strava Exercise Type, Workout Summary warns that it will be skipped and directs the user to configure the mapping in Exercise Settings. A workout with no eligible sets cannot be uploaded or previewed.
 
-Exercise Editor allows an optional Strava Exercise Type value, such as `BARBELL_BENCH_PRESS`. Only non-timed exercises with this mapping are included in Strava uploads.
+Exercise Editor and Exercise Settings allow an optional Strava Exercise Type value, such as `BARBELL_BENCH_PRESS`. Only non-timed exercises with this mapping are included in Strava uploads.
 
 ---
 
@@ -253,7 +253,7 @@ A gym must be assigned before workout logging begins. When starting a new workou
 
 The selected gym abbreviation is shown at the top left of the Active Workout screen. Tapping it opens a gym selector so the gym assigned to the active workout can be corrected without leaving the screen.
 
-The Today action at the top of Active Workout opens the current workout's summary. Exercise Details allows the exercise name, body part group, note, and Machine setting to be corrected. While editing a logged set, its time and personal-record marker are hidden, and a correction control beside Done and Delete opens exercise selection to choose a different exercise of the same type for that set. When the target exercise already has sets in that workout, the sets are combined in recorded-time order.
+The Today action at the top of Active Workout opens the current workout's summary. Exercise Details allows the exercise name and note to be corrected; its settings icon opens Exercise Settings for other exercise attributes. While editing a logged set, its time and personal-record marker are hidden, and a correction control beside Done and Delete opens exercise selection to choose a different exercise of the same type for that set. When the target exercise already has sets in that workout, the sets are combined in recorded-time order.
 
 In Exercise Details, each workout header shows workout date and gym abbreviation, with abbreviation right-aligned in the same typography as the date.
 
@@ -277,7 +277,7 @@ The user can change the current exercise by tapping its name.
 
 After selecting an exercise, the selection is immediately transferred back to Active Workout and becomes the current exercise.
 
-Exercises have a type selected in Exercise Editor or Exercise Details: standard (weight and repetitions), timed (duration only), or distance (repetitions, weight, and metres per repetition). The type can be changed only before the exercise has any logged sets, including deleted sets. Existing exercises default to standard.
+Exercises have a type selected in Exercise Editor or Exercise Settings: standard (weight and repetitions), timed (duration only), or distance (repetitions, weight, and metres per repetition). The type can be changed only before the exercise has any logged sets, including deleted sets. Existing exercises default to standard.
 
 Selecting the first exercise after starting a workout preserves the active workout and its selected gym.
 
@@ -457,10 +457,8 @@ Top section:
 - exercise name is used as the page title
 - exercise name is editable inline
 - exercise name editing displays and preserves the entered upper/lower case letters
-- body part group is shown under the `BODY PARTS` label and is editable with its label and value on one row
-- Machine is shown as an inline checkbox with a Yes/No value on the same row as its label
 - exercise note is shown and editable inline; when empty, only the `NOTE` label is shown
-- Delete Exercise requires a second confirmation after a five-second countdown and can be cancelled. Confirmation deletes an exercise only when it has no active logged sets; otherwise an error is shown. Deleted sets do not block deletion.
+- a settings icon opens Exercise Settings
 
 The screen lists all sets for that exercise, including the current workout, grouped by workout.
 
@@ -486,6 +484,14 @@ Set editing:
 - when the target exercise already has sets in the same workout, the moved set is combined with them in recorded-time order
 
 Workouts are ordered with the most recent on top.
+
+---
+
+## Exercise Settings
+
+Opened from the settings icon in Exercise Details. Exercise type, body part group, Strava Exercise Type, and Machine are editable and saved automatically. The Strava mapping can be cleared; Machine is an inline checkbox with a Yes/No value.
+
+Delete Exercise requires a second confirmation after a five-second countdown and can be cancelled. Confirmation deletes an exercise only when it has no active logged sets; otherwise an error is shown. Deleted sets do not block deletion.
 
 ---
 

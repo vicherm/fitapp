@@ -1,8 +1,7 @@
 import { type ChangeEvent, useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import type { BodyPartGroup, Exercise, Workout, WorkoutSet } from '../db/types'
-import { listBodyPartGroups } from '../data/bodyPartGroups'
-import { deleteExercise, getExercise, updateExercise } from '../data/exercises'
+import type { Exercise, Workout, WorkoutSet } from '../db/types'
+import { getExercise, updateExercise } from '../data/exercises'
 import { listGyms } from '../data/gyms'
 import { getExerciseDisplayName } from '../lib/exerciseName'
 import SetClassification from '../components/ui/SetClassification'
@@ -32,7 +31,7 @@ interface WorkoutGroup {
 }
 
 type SetDraftMap = Record<string, { weight: string; reps: string; distance: string; minutes: string; seconds: string }>
-type MetaField = 'name' | 'bodyPartGroupId' | 'notes' | 'stravaExerciseType' | null
+type MetaField = 'name' | 'notes' | null
 interface SetCorrection {
   sourceExerciseId: string
   workoutId: string
@@ -97,21 +96,9 @@ export default function ExerciseHistoryPage() {
   const [isSavingClassification, setIsSavingClassification] = useState(false)
   const [extraSaveError, setExtraSaveError] = useState<string | null>(null)
   const [pendingExtraSaves, setPendingExtraSaves] = useState(0)
-  const [bodyPartGroups, setBodyPartGroups] = useState<BodyPartGroup[]>([])
   const [editingMetaField, setEditingMetaField] = useState<MetaField>(null)
   const [exerciseNameDraft, setExerciseNameDraft] = useState('')
   const [exerciseNotesDraft, setExerciseNotesDraft] = useState('')
-  const [stravaExerciseTypeDraft, setStravaExerciseTypeDraft] = useState('')
-  const [deleteError, setDeleteError] = useState<string | null>(null)
-  const [isDeleting, setIsDeleting] = useState(false)
-  const [deleteRequestId, setDeleteRequestId] = useState<string | null>(null)
-  const [deleteCountdown, setDeleteCountdown] = useState(5)
-
-  useEffect(() => {
-    if (deleteRequestId !== exerciseId || deleteCountdown <= 0) return
-    const timer = window.setTimeout(() => setDeleteCountdown((current) => current - 1), 1000)
-    return () => window.clearTimeout(timer)
-  }, [deleteRequestId, exerciseId, deleteCountdown])
 
   const loadHistory = useCallback(async () => {
     if (!exerciseId) {
@@ -123,11 +110,6 @@ export default function ExerciseHistoryPage() {
     setExercise(ex ?? null)
     setExerciseNameDraft(ex?.name ?? '')
     setExerciseNotesDraft(ex?.notes ?? '')
-    setStravaExerciseTypeDraft(ex?.stravaExerciseType ?? '')
-
-    const groups = await listBodyPartGroups()
-    setBodyPartGroups(groups)
-
     if (!ex) {
       setGroups([])
       setDrafts({})
@@ -259,14 +241,6 @@ export default function ExerciseHistoryPage() {
     setExercise((prev) => (prev ? { ...prev, name: trimmed } : prev))
   }
 
-  async function handleBodyPartGroupChange(event: ChangeEvent<HTMLSelectElement>) {
-    const nextGroupId = event.target.value
-    if (!exercise?.id || !nextGroupId) return
-
-    await updateExercise(exercise.id, { bodyPartGroupId: nextGroupId })
-    setExercise((prev) => (prev ? { ...prev, bodyPartGroupId: nextGroupId } : prev))
-  }
-
   async function handleExerciseNotesChange(event: ChangeEvent<HTMLInputElement>) {
     const value = event.target.value
     setExerciseNotesDraft(value)
@@ -274,16 +248,6 @@ export default function ExerciseHistoryPage() {
 
     await updateExercise(exercise.id, { notes: value })
     setExercise((prev) => (prev ? { ...prev, notes: value } : prev))
-  }
-
-  async function handleStravaExerciseTypeChange(event: ChangeEvent<HTMLInputElement>) {
-    const value = event.target.value
-    setStravaExerciseTypeDraft(value)
-    if (!exercise?.id) return
-
-    const stravaExerciseType = value.trim() || undefined
-    await updateExercise(exercise.id, { stravaExerciseType })
-    setExercise((prev) => (prev ? { ...prev, stravaExerciseType } : prev))
   }
 
   async function handleWeightChange(setId: string, event: ChangeEvent<HTMLInputElement>) {
@@ -364,20 +328,6 @@ export default function ExerciseHistoryPage() {
     await loadHistory()
   }
 
-  async function handleDeleteExercise() {
-    if (!exercise?.id || exercise.id !== exerciseId || deleteRequestId !== exerciseId || deleteCountdown > 0 || isDeleting) return
-    setDeleteError(null)
-    setIsDeleting(true)
-    try {
-      await deleteExercise(exercise.id)
-      navigate(-1)
-    } catch (error) {
-      setDeleteError(error instanceof Error ? error.message : 'Could not delete exercise.')
-      setDeleteRequestId(null)
-      setIsDeleting(false)
-    }
-  }
-
   async function handleCorrectExercise(workoutId: string, setId: string, exerciseId: string) {
     if (!exercise?.id || exerciseId === exercise.id) {
       return
@@ -449,74 +399,18 @@ export default function ExerciseHistoryPage() {
             </h1>
           )}
         </div>
-        {exercise && !exercise.isDeleted && deleteRequestId !== exerciseId && (
-          <button className="eh-delete-exercise" type="button" onClick={() => {
-            setDeleteError(null)
-            setDeleteCountdown(5)
-            setDeleteRequestId(exercise.id)
-          }}>
-            Delete Exercise
+        {exercise && !exercise.isDeleted && (
+          <button className="eh-settings" type="button" aria-label="Exercise settings" onClick={() => navigate(`/exercises/${exercise.id}/settings`, { state: { fromDetails: true } })}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="6" />
+              <circle cx="12" cy="12" r="2" />
+              <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1" />
+            </svg>
           </button>
         )}
       </header>
 
-      {deleteError && <p className="eh-delete-error" role="alert">{deleteError}</p>}
-      {deleteRequestId === exerciseId && (
-        <section className="eh-delete-confirmation" aria-label="Confirm exercise deletion">
-          <p>Delete this exercise? Exercises with logged sets cannot be deleted.</p>
-          <div className="eh-delete-confirmation-actions">
-            <button className="eh-delete-exercise" type="button" disabled={deleteCountdown > 0 || isDeleting} onClick={() => void handleDeleteExercise()}>
-              {isDeleting ? 'Deleting...' : deleteCountdown > 0 ? `Confirm Delete (${deleteCountdown})` : 'Confirm Delete'}
-            </button>
-            <button className="eh-delete-cancel" type="button" disabled={isDeleting} onClick={() => setDeleteRequestId(null)}>
-              Cancel
-            </button>
-          </div>
-        </section>
-      )}
       <section className="eh-meta" aria-label="Exercise details">
-        <label className="eh-meta-row">
-          <span className="eh-meta-label">Exercise type</span>
-          <select className="eh-meta-select" value={exercise?.type ?? 'standard'} onChange={(event) => {
-            const type = event.target.value
-            if (!exercise || (type !== 'standard' && type !== 'timed' && type !== 'distance')) return
-            void updateExercise(exercise.id, { type }).then((updated) => {
-              setExercise(updated)
-              setClassificationError(null)
-            }).catch((error: unknown) => setClassificationError(error instanceof Error ? error.message : 'Could not change exercise type.'))
-          }}>
-            <option value="standard">Standard</option>
-            <option value="timed">Timed activity</option>
-            <option value="distance">Distance</option>
-          </select>
-        </label>
-        <div
-          className={`eh-meta-row eh-inline-meta-row ${editingMetaField === 'bodyPartGroupId' ? 'is-editing' : ''}`}
-          onClick={() => editingMetaField !== 'bodyPartGroupId' && setEditingMetaField('bodyPartGroupId')}
-        >
-          <span className="eh-meta-label">Body Parts</span>
-          {editingMetaField === 'bodyPartGroupId' ? (
-            <select
-              className="eh-meta-select"
-              value={exercise?.bodyPartGroupId ?? ''}
-              onChange={(event) => void handleBodyPartGroupChange(event)}
-              onBlur={() => setEditingMetaField(null)}
-              autoFocus
-              aria-label="Body part group"
-            >
-              {bodyPartGroups.map((group) => (
-                <option key={group.id} value={group.id}>
-                  {group.name}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <span className="eh-meta-value">
-              {bodyPartGroups.find((group) => group.id === exercise?.bodyPartGroupId)?.name ?? 'Unassigned'}
-            </span>
-          )}
-        </div>
-
         <div
           className={`eh-meta-row ${editingMetaField === 'notes' ? 'is-editing' : ''}`}
           onClick={() => editingMetaField !== 'notes' && setEditingMetaField('notes')}
@@ -536,42 +430,6 @@ export default function ExerciseHistoryPage() {
           ) : null}
         </div>
 
-        <div
-          className={`eh-meta-row eh-inline-meta-row eh-strava-meta-row ${editingMetaField === 'stravaExerciseType' ? 'is-editing' : ''}`}
-          onClick={() => editingMetaField !== 'stravaExerciseType' && setEditingMetaField('stravaExerciseType')}
-        >
-          <span className="eh-meta-label">Strava</span>
-          {editingMetaField === 'stravaExerciseType' ? (
-            <input
-              className="eh-meta-input"
-              value={stravaExerciseTypeDraft}
-              onChange={(event) => void handleStravaExerciseTypeChange(event)}
-              onBlur={() => setEditingMetaField(null)}
-              autoFocus
-              aria-label="Strava exercise type"
-              placeholder="e.g. BARBELL_BENCH_PRESS"
-            />
-          ) : exercise?.stravaExerciseType?.trim() ? (
-            <span className="eh-meta-value">{exercise.stravaExerciseType}</span>
-          ) : null}
-        </div>
-
-        <label className="eh-meta-row eh-machine-row">
-          <span className="eh-meta-label">Machine</span>
-          <span className="eh-meta-value eh-machine-value">
-            <input
-              type="checkbox"
-              checked={exercise?.machine === true}
-              onChange={(event) => {
-                if (!exercise?.id) return
-                const machine = event.target.checked
-                void updateExercise(exercise.id, { machine })
-                setExercise((previous) => (previous ? { ...previous, machine } : previous))
-              }}
-            />
-            {exercise?.machine === true ? 'Yes' : 'No'}
-          </span>
-        </label>
       </section>
 
       {exercise?.type !== 'timed' && <section className="eh-records" aria-label="Current personal records">
