@@ -1,8 +1,8 @@
 # GymLog - Product Specification
 
-Version: 4.30
+Version: 4.31
 Last Updated: 2026-11-30
-Status: Draft
+Status: Current Implementation
 Target Platform: Progressive Web App (PWA)
 Primary User: Personal use (single user)
 
@@ -155,7 +155,7 @@ Statistics is accessible from Home and displays:
 - average number of logged sets per recorded workout, including workouts with no sets
 - average elapsed time per logged set for workouts containing sets, measured from workout start to the latest logged set
 - average workout duration, using the latest logged set as the workout end when available
-- the top gyms by workout count, displayed as a scrollable list showing a maximum of 4 gyms at a time; each gym shows its workout count followed by its percentage of all workouts without a text label; the list can be scrolled up and down to view additional gyms beyond the initial four
+- the top gyms by workout count, displayed as a scrollable list; each gym shows its abbreviation, full name, workout count, and percentage of all workouts; the list can be scrolled to view all gyms
 
 Set-based statistics include warmup, working, and unclassified sets.
 
