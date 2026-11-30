@@ -292,8 +292,6 @@ export default function WorkoutSummaryPage() {
   const exercisesMissingStravaType = exercisesWithSets
     .filter((exercise) => exercise.type !== 'timed' && !exercise.stravaExerciseType?.trim())
     .map((exercise) => exercise.exerciseName)
-  const timedExercises = exercisesWithSets.filter((exercise) => exercise.type === 'timed').map((exercise) => exercise.exerciseName)
-  const distanceExercises = exercisesWithSets.filter((exercise) => exercise.type === 'distance' && exercise.stravaExerciseType?.trim()).map((exercise) => exercise.exerciseName)
   const lastSetTime = exercisesWithSets
     .flatMap((exercise) => exercise.sets)
     .reduce<Date | undefined>(
@@ -414,9 +412,6 @@ export default function WorkoutSummaryPage() {
           Strava upload will skip: {exercisesMissingStravaType.join(', ')}. Set a Strava Exercise Type in Exercise Settings.
         </p>
       )}
-      {timedExercises.length > 0 && <p className="ws-strava-warning">Strava upload will skip timed exercises: {timedExercises.join(', ')}.</p>}
-      {distanceExercises.length > 0 && <p className="ws-strava-warning">Strava upload includes weight and reps but not distance for: {distanceExercises.join(', ')}.</p>}
-
       <section className="ws-exercises" aria-label="Exercises">
         {exercisesWithSets.length === 0 ? (
           <p className="ws-no-exercises">No exercises logged.</p>

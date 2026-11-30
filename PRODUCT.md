@@ -1,7 +1,7 @@
 # GymLog - Product Specification
 
-Version: 4.24
-Last Updated: 2026-11-29
+Version: 4.25
+Last Updated: 2026-11-30
 Status: Draft
 Target Platform: Progressive Web App (PWA)
 Primary User: Personal use (single user)
@@ -45,7 +45,7 @@ Concurrent explicit uploads reserve the workout before creating a Strava activit
 
 Uploaded Strava activities are named with the workout's gym name followed by the workout date. If the workout has no gym, the name uses `GymLog Workout` followed by the workout date. A workout note is sent as the Strava activity description; changing the note later does not update an activity that was already uploaded.
 
-Timed exercises are skipped in Strava uploads and JSON previews. Distance exercises export repetitions and weight but not distance. Workout Summary warns about both. If a non-timed workout exercise has no Strava Exercise Type, Workout Summary warns that it will be skipped and directs the user to configure the mapping in Exercise Settings. A workout with no eligible sets cannot be uploaded or previewed.
+Timed exercises are skipped in Strava uploads and JSON previews. Distance exercises export repetitions and weight but not distance. These behaviors are not announced as warnings in Workout Summary. If a non-timed workout exercise has no Strava Exercise Type, Workout Summary warns that it will be skipped and directs the user to configure the mapping in Exercise Settings. A workout with no eligible sets cannot be uploaded or previewed.
 
 Exercise Editor and Exercise Settings allow an optional Strava Exercise Type value, such as `BARBELL_BENCH_PRESS`. Only non-timed exercises with this mapping are included in Strava uploads.
 
