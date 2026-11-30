@@ -1,5 +1,86 @@
 # Agent Instructions
 
+## Maintain the master database schema script
+
+The GymLog database schema is managed through incremental migrations stored in `supabase/migrations/`. A master schema script (`0000000000_master_schema.sql`) enables creation of the complete database from scratch without manually applying each incremental migration.
+
+**When to regenerate the master script:**
+
+After creating or modifying any file in `supabase/migrations/` that contains SQL schema changes, regenerate the master schema script:
+
+```powershell
+# Run from the repository root
+$migrations = @(
+    '202609230001_initial_schema.sql',
+    '202609230002_restrict_to_google_user.sql',
+    '202609240003_strava_tables.sql',
+    '202609240004_workout_strava_links.sql',
+    '202610060005_strava_upload_reservations.sql',
+    '202610260006_workout_notes.sql',
+    '202610310007_client_generated_uuid_ids.sql',
+    '202610310008_add_is_deleted.sql',
+    '202610310009_manual_local_sync.sql',
+    '202610310010_incremental_pull.sql',
+    '202610310011_sync_cooldown.sql',
+    '202611290012_set_classification.sql',
+    '202611290013_exercise_types.sql',
+    '202611300014_workout_comments.sql'
+    # Add new migrations here in chronological order
+)
+
+$migrationsDir = "supabase/migrations"
+$outputFile = "$migrationsDir/0000000000_master_schema.sql"
+
+$header = @"
+-- GymLog Master Database Schema
+-- Generated: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
+-- This master script creates the complete GymLog database schema from scratch.
+-- It combines all incremental migrations in chronological order.
+--
+-- Individual migration files should still exist for historical reference and
+-- incremental development. This master script enables fresh database creation.
+--
+-- Applied migrations in order:
+"@
+
+$content = $header + "`n"
+$content += ($migrations | ForEach-Object { "-- $_" }) -join "`n"
+$content += "`n`n"
+
+foreach ($migration in $migrations) {
+    $filePath = Join-Path $migrationsDir $migration
+    if (Test-Path $filePath) {
+        $content += "`n-- ============================================================`n"
+        $content += "-- Migration: $migration`n"
+        $content += "-- ============================================================`n`n"
+        $content += (Get-Content $filePath -Raw) + "`n"
+    }
+}
+
+Set-Content -Path $outputFile -Value $content -Encoding UTF8
+Write-Host "Master schema script regenerated: $outputFile"
+```
+
+**Checklist for schema changes:**
+
+1. Create the incremental migration file in `supabase/migrations/` following the naming convention: `YYYYMMDDHHmm_description.sql`
+2. Test the migration against a development Supabase project
+3. Add the new migration filename to the `$migrations` array in this script (above)
+4. Run the PowerShell script to regenerate `0000000000_master_schema.sql`
+5. Commit both the incremental migration and the regenerated master script together
+6. Update `DATABASE.md` to document the schema changes
+
+**Using the master script:**
+
+The master script is used to create a fresh GymLog database without history:
+
+```bash
+# Apply with Supabase CLI (requires SUPABASE_ACCESS_TOKEN)
+supabase db push --file supabase/migrations/0000000000_master_schema.sql
+```
+
+---
+
 ## Keep `PRODUCT.md` current
 
 `PRODUCT.md` is the source of truth for GymLog behavior. Every agent that adds, removes, or changes user-visible functionality must update `PRODUCT.md` in the same change. Do not treat a feature as complete until the implementation and product specification agree.

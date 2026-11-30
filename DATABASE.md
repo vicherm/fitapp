@@ -7,6 +7,18 @@ This app uses IndexedDB through Dexie.js as its primary application store, with 
 
 ## Supabase schema
 
+### Database creation from scratch
+
+A master schema script (`supabase/migrations/0000000000_master_schema.sql`) enables creation of the complete GymLog database from scratch without manually applying each incremental migration. This script combines all incremental migrations in chronological order and is regenerated whenever schema changes are made.
+
+To apply the master schema to a fresh Supabase project:
+
+```bash
+supabase db push --file supabase/migrations/0000000000_master_schema.sql
+```
+
+For incremental development, apply individual migration files in order using the Supabase CLI.
+
 ### Local storage and manual synchronization
 
 Home exposes one Sync button performing Pull then Push, under a single busy lock, without a final Pull. Pull failure prevents Push. Push failure leaves the completed Pull/cursor committed and retains unacknowledged pending changes. No server schema changes are required for combining the two phases.
