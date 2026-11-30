@@ -11,6 +11,7 @@ export type Database = {
       }
       settings: {
         Row: {
+          workout_comment_options: string[]
           sync_cooldown_seconds: number
           server_revision: number
           id: string
@@ -22,6 +23,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          workout_comment_options?: string[]
           sync_cooldown_seconds?: number
           server_revision?: number
           id?: string
@@ -33,6 +35,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          workout_comment_options?: string[]
           sync_cooldown_seconds?: number
           server_revision?: number
           id?: string
@@ -216,6 +219,7 @@ export type Database = {
       }
       workout_exercises: {
         Row: {
+          comment: string | null
           server_revision: number
           id: string
           is_deleted: boolean
@@ -227,6 +231,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          comment?: string | null
           server_revision?: number
           id?: string
           is_deleted?: boolean
@@ -238,6 +243,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          comment?: string | null
           server_revision?: number
           id?: string
           is_deleted?: boolean

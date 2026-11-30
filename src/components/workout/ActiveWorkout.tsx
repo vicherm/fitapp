@@ -9,14 +9,18 @@ import {
   createWorkoutExercise,
   createWorkoutSet,
   getWorkoutExercise,
+  initialWorkoutExerciseComment,
   listWorkoutExercises,
   listWorkoutSets,
   listWorkouts,
   updateWorkout,
+  updateWorkoutExerciseComment,
 } from '../../data/workouts'
 import type { WorkoutState } from '../../hooks/useWorkout'
 import NumericKeypad from '../ui/NumericKeypad'
 import SetClassification from '../ui/SetClassification'
+import WorkoutComment from '../ui/WorkoutComment'
+import { DEFAULT_WORKOUT_COMMENTS } from '../../features/workoutComments'
 import { initialSetIsWarmup } from '../../features/setClassification'
 import { formatSet, parseDuration } from '../../features/exerciseTypes'
 import {
@@ -47,6 +51,7 @@ interface ActiveWorkoutDraft {
   activeField: Field | null
   prefilledFields: Field[]
   isWarmup?: boolean
+  comment?: string | null
 }
 
 function advancePrefillPosition(sequence: WorkoutSet[], position: number, weight: number | undefined): number | null {
@@ -80,6 +85,8 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
 
   const [exercise, setExercise] = useState<Exercise | null>(null)
   const [workoutExercise, setWorkoutExercise] = useState<WorkoutExercise | null>(null)
+  const [comment, setComment] = useState<string | undefined>()
+  const [commentOptions, setCommentOptions] = useState<string[]>([...DEFAULT_WORKOUT_COMMENTS])
   const [weight, setWeight] = useState('')
   const [reps, setReps] = useState('')
   const [distance, setDistance] = useState('')
@@ -247,8 +254,11 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
         getExercise(draft.exerciseId)
           .then(async (savedExercise) => {
             if (savedExercise) {
-              await handleSelectExercise(savedExercise)
+              await handleSelectExercise(savedExercise, draft.comment)
             }
+          })
+          .catch((failure: unknown) => {
+            setSetError(failure instanceof Error ? failure.message : 'Could not restore selected exercise.')
           })
           .finally(() => {
             isHydratingDraftRef.current = false
@@ -276,10 +286,11 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
       seconds,
       activeField,
       isWarmup,
+      comment: comment ?? null,
       prefilledFields: Array.from(prefilledFieldsRef.current),
     }
     sessionStorage.setItem(ACTIVE_WORKOUT_DRAFT_KEY, JSON.stringify(draft))
-  }, [w?.id, exercise?.id, weight, reps, distance, minutes, seconds, activeField, isWarmup])
+  }, [w?.id, exercise?.id, weight, reps, distance, minutes, seconds, activeField, isWarmup, comment])
 
   // Load history whenever exercise or workout changes
   useEffect(() => {
@@ -435,15 +446,22 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
     return () => { active = false }
   }, [exercise, w])
 
-  async function handleSelectExercise(ex: Exercise) {
-    setExercise(ex)
+  async function handleSelectExercise(ex: Exercise, restoredComment?: string | null) {
     if (!w?.id) {
+      setExercise(ex)
       setWorkoutExercise(null)
+      setComment(undefined)
       return
     }
 
-    const workoutExercise = await getWorkoutExercise(w.id, ex.id!)
+    const [workoutExercise, settings] = await Promise.all([getWorkoutExercise(w.id, ex.id), getSettings()])
+    const initialComment = workoutExercise ? workoutExercise.comment
+      : restoredComment !== undefined ? restoredComment ?? undefined
+        : await initialWorkoutExerciseComment(w, ex.id)
+    setCommentOptions(settings?.workoutCommentOptions ?? [...DEFAULT_WORKOUT_COMMENTS])
+    setComment(initialComment)
     setWorkoutExercise(workoutExercise ?? null)
+    setExercise(ex)
   }
 
   async function logSet() {
@@ -495,6 +513,7 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
           workoutId: w.id,
           exerciseId: exercise.id,
           order,
+          comment,
         })
       }
       setWorkoutExercise(activeWorkoutExercise ?? null)
@@ -634,7 +653,8 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
       if (
         target instanceof HTMLElement &&
         (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT'
-          || target.classList.contains('set-classification-control') || target.isContentEditable)
+          || target.classList.contains('set-classification-control') || target.classList.contains('workout-comment-button')
+          || target.isContentEditable)
       ) {
         return
       }
@@ -665,7 +685,7 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [activeField, exercise, workoutExercise, weight, reps, distance, minutes, seconds, isWarmup, isHistoryLoading, historyError, currentSets.length, w])
+  }, [activeField, exercise, workoutExercise, weight, reps, distance, minutes, seconds, isWarmup, isHistoryLoading, historyError, currentSets.length, w, comment])
 
   function selectField(field: Field) {
     setActiveField(field)
@@ -860,7 +880,16 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
         </label>
       )}
 
-      <div className="aw-exercise-row">
+      <WorkoutComment key={exercise?.id ?? 'none'} value={comment} options={commentOptions}
+        disabled={!exercise || isHistoryLoading || Boolean(historyError)}
+        onChange={async (value) => {
+          if (workoutExercise) {
+            const updated = await updateWorkoutExerciseComment(workoutExercise.id, value)
+            setWorkoutExercise(updated)
+          }
+          setComment(value)
+        }}>
+        {(commentButton) => <div className="aw-exercise-row">
         <button
           className="aw-exercise-btn"
           onClick={() =>
@@ -880,7 +909,9 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
           disabled={!exercise || isHistoryLoading || Boolean(historyError)}
           preserveFocus
         />
-      </div>
+        {exercise && commentButton}
+      </div>}
+      </WorkoutComment>
 
       {/* Weight / reps row */}
       <div className={`aw-inputs ${exercise?.type === 'distance' ? 'aw-inputs-distance' : exercise?.type === 'timed' ? 'aw-inputs-timed' : ''}`}>

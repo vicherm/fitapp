@@ -1,10 +1,13 @@
 import { type ChangeEvent, useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import type { Exercise, Workout, WorkoutSet } from '../db/types'
+import type { Exercise, Workout, WorkoutExercise, WorkoutSet } from '../db/types'
 import { getExercise, updateExercise } from '../data/exercises'
 import { listGyms } from '../data/gyms'
+import { getSettings } from '../data/settings'
 import { getExerciseDisplayName } from '../lib/exerciseName'
 import SetClassification from '../components/ui/SetClassification'
+import WorkoutComment from '../components/ui/WorkoutComment'
+import { DEFAULT_WORKOUT_COMMENTS } from '../features/workoutComments'
 import { formatSet, parseDuration } from '../features/exerciseTypes'
 import {
   createWorkoutExercise,
@@ -13,6 +16,7 @@ import {
   listWorkoutSets,
   listWorkouts,
   updateWorkoutSet,
+  updateWorkoutExerciseComment,
   moveWorkoutSet,
   resequenceWorkoutSets,
 } from '../data/workouts'
@@ -26,6 +30,7 @@ import './ExerciseHistoryPage.css'
 
 interface WorkoutGroup {
   workout: Workout
+  workoutExercise: WorkoutExercise
   gymAbbreviation: string
   sets: WorkoutSet[]
 }
@@ -85,6 +90,8 @@ export default function ExerciseHistoryPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [exercise, setExercise] = useState<Exercise | null>(null)
   const [groups, setGroups] = useState<WorkoutGroup[]>([])
+  const [commentOptions, setCommentOptions] = useState<string[]>([...DEFAULT_WORKOUT_COMMENTS])
+  const [historyLoadError, setHistoryLoadError] = useState('')
   const [drafts, setDrafts] = useState<SetDraftMap>({})
   const [personalRecordsByGym, setPersonalRecordsByGym] = useState<Map<string, PersonalRecords>>(
     () => new Map([['all', calculatePersonalRecords([])]]),
@@ -106,7 +113,8 @@ export default function ExerciseHistoryPage() {
       return
     }
 
-    const ex = await getExercise(exerciseId, true)
+    const [ex, settings] = await Promise.all([getExercise(exerciseId, true), getSettings()])
+    setCommentOptions(settings?.workoutCommentOptions ?? [...DEFAULT_WORKOUT_COMMENTS])
     setExercise(ex ?? null)
     setExerciseNameDraft(ex?.name ?? '')
     setExerciseNotesDraft(ex?.notes ?? '')
@@ -174,13 +182,14 @@ export default function ExerciseHistoryPage() {
     const grouped = Array.from(setsByWorkoutId.entries())
       .map(([workoutId, sets]) => ({
         workout: workoutById.get(workoutId),
+        workoutExercise: workoutExercises.find((entry) => entry.workoutId === workoutId),
         gymAbbreviation: resolveGymAbbreviation(workoutById.get(workoutId)?.gymId, gymById),
         sets: [...sets].sort((a, b) => {
           if (a.setNumber !== b.setNumber) return a.setNumber - b.setNumber
           return a.timestamp.getTime() - b.timestamp.getTime()
         }),
       }))
-      .filter((group): group is WorkoutGroup => Boolean(group.workout))
+      .filter((group): group is WorkoutGroup => Boolean(group.workout && group.workoutExercise))
       .sort((a, b) => b.workout.startTime.getTime() - a.workout.startTime.getTime())
 
     const nextDrafts: SetDraftMap = {}
@@ -203,7 +212,10 @@ export default function ExerciseHistoryPage() {
   }, [exerciseId])
 
   useEffect(() => {
-    void loadHistory()
+    void loadHistory().catch((failure: unknown) => {
+      setHistoryLoadError(failure instanceof Error ? failure.message : 'Unable to load exercise history.')
+      setIsLoading(false)
+    })
   }, [loadHistory])
 
   function updateSetState(setId: string, patch: Partial<WorkoutSet>) {
@@ -454,6 +466,7 @@ export default function ExerciseHistoryPage() {
       </section>}
 
       <main className="eh-list">
+        {historyLoadError && <p role="alert">{historyLoadError}</p>}
         {classificationError && <p role="alert">{classificationError}</p>}
         {extraSaveError && <p role="alert">{extraSaveError}</p>}
         {groups.length === 0 ? (
@@ -461,10 +474,18 @@ export default function ExerciseHistoryPage() {
         ) : (
           groups.map((group) => (
             <section key={group.workout.id} className="eh-workout">
-              <h2>
+              <WorkoutComment value={group.workoutExercise.comment} options={commentOptions}
+                onChange={async (value) => {
+                  const updated = await updateWorkoutExerciseComment(group.workoutExercise.id, value)
+                  setGroups((previous) => previous.map((item) => item.workoutExercise.id === updated.id
+                    ? { ...item, workoutExercise: updated } : item))
+                }}>
+                {(commentButton) => <h2>
                 <span>{formatWorkoutDate(group.workout.startTime)}</span>
+                {commentButton}
                 <span className="eh-workout-gym">{group.gymAbbreviation}</span>
-              </h2>
+                </h2>}
+              </WorkoutComment>
               {group.sets.map((set) => {
                 const isEditing = Boolean(set.id && editingSetId === set.id)
                 const draft = drafts[set.id]

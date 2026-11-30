@@ -1,6 +1,8 @@
 import { createLocalRow, deleteLocalRow, getLocalDatabase, getLocalRow, listLocalRows, nextUpdatedAt, updateLocalRow, validateSnapshot, type LocalDatabase } from '../db/local'
 import { mapWorkout, mapWorkoutExercise, mapWorkoutSet } from './mappers'
 import type { Workout, WorkoutExercise, WorkoutSet } from '../db/types'
+import { getSettings } from './settings'
+import { DEFAULT_WORKOUT_COMMENTS, STRENGTH_LIMIT } from '../features/workoutComments'
 
 export async function listWorkouts(includeDeleted = false): Promise<Workout[]> {
   return (await listLocalRows('workouts', includeDeleted)).sort((a, b) => Date.parse(a.start_time) - Date.parse(b.start_time)).map(mapWorkout)
@@ -74,9 +76,33 @@ export async function deleteWorkout(id: string): Promise<void> {
 }
 
 export async function createWorkoutExercise(input: Omit<WorkoutExercise, 'id' | 'isDeleted'>): Promise<WorkoutExercise> {
+  if (input.comment) await validateCommentSelection(input.comment)
   return mapWorkoutExercise(await createLocalRow('workout_exercises', {
-    workout_id: input.workoutId, exercise_id: input.exerciseId, exercise_order: input.order, is_deleted: false,
+    workout_id: input.workoutId, exercise_id: input.exerciseId, exercise_order: input.order,
+    comment: input.comment ?? null, is_deleted: false,
   }))
+}
+
+async function validateCommentSelection(comment: string): Promise<void> {
+  const options = (await getSettings())?.workoutCommentOptions ?? DEFAULT_WORKOUT_COMMENTS
+  if (!options.includes(comment)) throw new Error('Select a comment from the configured list.')
+}
+
+export async function updateWorkoutExerciseComment(id: string, comment: string | undefined): Promise<WorkoutExercise> {
+  if (comment !== undefined) await validateCommentSelection(comment)
+  return mapWorkoutExercise(await updateLocalRow('workout_exercises', id, { comment: comment ?? null }))
+}
+
+export async function initialWorkoutExerciseComment(workout: Workout, exerciseId: string): Promise<string | undefined> {
+  const entries = (await listWorkoutExercises()).filter((entry) => entry.exerciseId === exerciseId && entry.workoutId !== workout.id)
+  const sets = await listWorkoutSets(entries.map((entry) => entry.id))
+  const withSets = new Set(sets.map((set) => set.workoutExerciseId))
+  const workouts = await listWorkouts()
+  const previous = workouts.filter((item) => item.startTime < workout.startTime)
+    .sort((a, b) => b.startTime.getTime() - a.startTime.getTime())
+    .map((item) => entries.find((entry) => entry.workoutId === item.id && withSets.has(entry.id)))
+    .find((entry) => entry !== undefined)
+  return previous?.comment === STRENGTH_LIMIT ? STRENGTH_LIMIT : undefined
 }
 
 export async function getWorkoutExercise(workoutId: string, exerciseId: string): Promise<WorkoutExercise | null> {

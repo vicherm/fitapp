@@ -7,13 +7,14 @@ import {
 } from '../src/db/local'
 import { emptyServerSnapshot, manualSync, pullIntoLocal, pushFromLocal } from '../src/db/sync'
 import { exportAllDataToJson, importAllDataFromJson } from '../src/db/backup'
-import { createWorkoutSet, listWorkoutSets, moveWorkoutSet, resequenceWorkoutSets, updateWorkoutSet } from '../src/data/workouts'
+import { createWorkoutExercise, createWorkoutSet, initialWorkoutExerciseComment, listWorkoutExercises, listWorkoutSets, moveWorkoutSet, resequenceWorkoutSets, updateWorkoutExerciseComment, updateWorkoutSet } from '../src/data/workouts'
 import { uploadWorkoutToStrava, downloadWorkoutStravaJson } from '../src/data/strava'
 import { supabase } from '../src/lib/supabase'
 import { automaticSync, syncData } from '../src/data/sync'
 import { closePreviousDayWorkouts } from '../src/data/workouts'
 import { getSettings, updateSettings } from '../src/data/settings'
 import { deleteExercise, hasLoggedSets, updateExercise } from '../src/data/exercises'
+import { DEFAULT_WORKOUT_COMMENTS } from '../src/features/workoutComments'
 
 vi.mock('../src/lib/supabase', () => ({
   supabase: { functions: { invoke: vi.fn() }, rpc: vi.fn(), auth: { getSession: vi.fn() } },
@@ -58,6 +59,60 @@ async function workoutTree() {
 }
 
 describe('local primary storage', () => {
+  it('initializes only Strength limit from the latest earlier workout with sets', async () => {
+    const { exercise, entry } = await workoutTree()
+    const currentRow = await createLocalRow('workouts', {
+      start_time: '2026-10-03T09:00:00Z', end_time: null, gym_id: null, note: null, is_deleted: false,
+    })
+    const current = { id: currentRow.id, isDeleted: false, startTime: new Date(currentRow.start_time) }
+    expect(await initialWorkoutExerciseComment(current, exercise.id)).toBeUndefined()
+    await updateWorkoutExerciseComment(entry.id, 'Strength limit')
+    expect(await initialWorkoutExerciseComment(current, exercise.id)).toBe('Strength limit')
+    const earlier = await createLocalRow('workouts', {
+      start_time: '2026-10-02T09:00:00Z', end_time: null, gym_id: null, note: null, is_deleted: false,
+    })
+    const next = await createWorkoutExercise({ workoutId: earlier.id, exerciseId: exercise.id, order: 0, comment: 'Grip' })
+    expect(await initialWorkoutExerciseComment(current, exercise.id)).toBe('Strength limit')
+    await createWorkoutSet({ workoutExerciseId: next.id, setNumber: 1, timestamp: new Date(earlier.start_time), isWarmup: false, weight: 30, reps: 5 })
+    expect(await initialWorkoutExerciseComment(current, exercise.id)).toBeUndefined()
+    await updateWorkoutExerciseComment(next.id, 'Strength limit')
+    expect(await initialWorkoutExerciseComment(current, exercise.id)).toBe('Strength limit')
+  })
+
+  it('preserves removed comments and options through sync and backup, while rejecting new removed selections', async () => {
+    const { entry } = await workoutTree()
+    await updateSettings({ gymDetectionRadius: 200, theme: 'dark', workoutCommentOptions: [...DEFAULT_WORKOUT_COMMENTS, 'Fatigue'] })
+    await updateWorkoutExerciseComment(entry.id, 'Fatigue')
+    await updateSettings({ gymDetectionRadius: 200, theme: 'dark', workoutCommentOptions: DEFAULT_WORKOUT_COMMENTS })
+    await expect(updateWorkoutExerciseComment(entry.id, 'Fatigue')).rejects.toThrow('configured list')
+    await expect(updateSettings({ gymDetectionRadius: 200, theme: 'dark', workoutCommentOptions: ['Grip'] })).rejects.toThrow('Strength limit')
+    await expect(updateSettings({ gymDetectionRadius: 200, theme: 'dark', workoutCommentOptions: ['Strength limit', 'Grip', 'grip'] })).rejects.toThrow('unique')
+    const push = vi.fn(async (snapshot) => snapshot)
+    await pushFromLocal(db, { push, pull: vi.fn() })
+    expect(push.mock.calls[0][0].settings[0].workout_comment_options).toEqual(DEFAULT_WORKOUT_COMMENTS)
+    expect(push.mock.calls[0][0].workout_exercises[0].comment).toBe('Fatigue')
+    let blob: Blob | undefined
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((value) => { blob = value as Blob; return 'blob:test' })
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    vi.stubGlobal('document', { createElement: () => ({ click: vi.fn() }) })
+    try {
+      await exportAllDataToJson()
+      const backup = JSON.parse(await blob!.text())
+      expect(backup.data.settings[0].workoutCommentOptions).toEqual(DEFAULT_WORKOUT_COMMENTS)
+      expect(backup.data.workoutExercises[0].comment).toBe('Fatigue')
+      await importAllDataFromJson(new File([JSON.stringify(backup)], 'comments.json'))
+      expect((await listWorkoutExercises())[0].comment).toBe('Fatigue')
+      expect((await getSettings())?.workoutCommentOptions).toEqual(DEFAULT_WORKOUT_COMMENTS)
+      delete backup.data.settings[0].workoutCommentOptions
+      delete backup.data.workoutExercises[0].comment
+      await importAllDataFromJson(new File([JSON.stringify(backup)], 'old.json'))
+      expect((await listWorkoutExercises())[0].comment).toBeUndefined()
+      expect((await getSettings())?.workoutCommentOptions).toEqual(DEFAULT_WORKOUT_COMMENTS)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('upgrades old local sets without classifying them or changing their sync status', async () => {
     const userId = crypto.randomUUID()
     const old = new Dexie(`gymlog-${userId}`)
@@ -73,12 +128,15 @@ describe('local primary storage', () => {
     await old.table('workout_sets').add({ id, sync_status: 'pending' })
     const exerciseId = crypto.randomUUID()
     await old.table('exercises').add({ id: exerciseId, sync_status: 'synced' })
+    const entryId = crypto.randomUUID()
+    await old.table('workout_exercises').add({ id: entryId, sync_status: 'synced' })
     old.close()
     const upgraded = new LocalDatabase(userId)
     try {
       expect(await upgraded.rows('workout_sets').get(id)).toMatchObject({ is_warmup: null, sync_status: 'pending' })
       expect(await upgraded.rows('workout_sets').get(id)).toMatchObject({ duration_seconds: null, distance_metres: null })
       expect(await upgraded.rows('exercises').get(exerciseId)).toMatchObject({ exercise_type: 'standard', sync_status: 'synced' })
+      expect(await upgraded.rows('workout_exercises').get(entryId)).toMatchObject({ comment: null, sync_status: 'synced' })
     } finally {
       await upgraded.delete()
     }
@@ -799,7 +857,7 @@ describe('manual synchronization', () => {
     const upgraded = new LocalDatabase(userId)
     try {
       expect(await upgraded.rows('body_part_groups').get(group.id)).toEqual(group)
-      expect(await upgraded.rows('settings').get(setting.id)).toEqual({ ...setting, sync_cooldown_seconds: 3600 })
+      expect(await upgraded.rows('settings').get(setting.id)).toEqual({ ...setting, sync_cooldown_seconds: 3600, workout_comment_options: DEFAULT_WORKOUT_COMMENTS })
       expect(await upgraded.syncMetadata().get('pull_cursor')).toBeUndefined()
     } finally {
       await upgraded.delete()

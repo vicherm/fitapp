@@ -318,6 +318,27 @@ describe('actual PostgreSQL sync migrations', () => {
     await pg.query("select set_config('request.jwt.claims', $1, false)", [JSON.stringify({ email: 'miroslav.vicher@gmail.com', app_metadata: { provider: 'google' } })])
   })
 
+  it('round-trips comment options and workout exercise comments through sync', async () => {
+    const before = await pull()
+    const settings = before.data.settings[0]
+    const changes = emptyServerSnapshot()
+    changes.settings = [{ ...settings, workout_comment_options: ['Strength limit', 'Fatigue'], updated_at: '2099-01-01T00:00:00Z' }]
+    const group = { ...metadata(), name: 'Comment test group' }
+    const exercise = { ...metadata(), name: 'Comment test exercise', body_part_group_id: group.id, machine: false, notes: null, strava_exercise_type: null }
+    const workout = { ...metadata(), start_time: '2026-10-01T09:00:00Z', end_time: null, gym_id: null, note: null }
+    const entry = { ...metadata(), workout_id: workout.id, exercise_id: exercise.id, exercise_order: 0, comment: 'Fatigue' }
+    changes.body_part_groups = [group]
+    changes.exercises = [exercise]
+    changes.workouts = [workout]
+    changes.workout_exercises = [entry]
+    const response = await push(changes)
+    expect(response.settings[0].workout_comment_options).toEqual(['Strength limit', 'Fatigue'])
+    expect(response.workout_exercises[0].comment).toBe('Fatigue')
+    const delta = await pull(before.cursor)
+    expect(delta.data.settings[0].workout_comment_options).toEqual(['Strength limit', 'Fatigue'])
+    expect(delta.data.workout_exercises.find((row) => row.id === entry.id)?.comment).toBe('Fatigue')
+  })
+
   it('returns more than 1,000 rows and tombstones in a complete Pull', async () => {
     const changes = emptyServerSnapshot()
     changes.body_part_groups = Array.from({ length: 1001 }, (_, index) => ({ ...metadata(), name: `Bulk ${index}`, is_deleted: index === 0 }))

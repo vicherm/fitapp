@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { DEFAULT_SYNC_COOLDOWN, getSettings, updateSettings } from '../data/settings'
 import { supabase } from '../lib/supabase'
+import { DEFAULT_WORKOUT_COMMENTS, STRENGTH_LIMIT } from '../features/workoutComments'
 import './SettingsPage.css'
 
 const DEFAULT_RADIUS = 200
@@ -9,6 +10,9 @@ const DEFAULT_RADIUS = 200
 export default function SettingsPage() {
   const [radius, setRadius] = useState(String(DEFAULT_RADIUS))
   const [cooldown, setCooldown] = useState(String(DEFAULT_SYNC_COOLDOWN))
+  const [commentOptions, setCommentOptions] = useState<string[]>([...DEFAULT_WORKOUT_COMMENTS])
+  const [newComment, setNewComment] = useState('')
+  const [isAddingComment, setIsAddingComment] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [accountEmail, setAccountEmail] = useState('')
@@ -19,6 +23,7 @@ export default function SettingsPage() {
       if (!savedSettings) return
       setRadius(String(savedSettings.gymDetectionRadius))
       setCooldown(String(savedSettings.syncCooldownSeconds))
+      setCommentOptions(savedSettings.workoutCommentOptions)
     }).catch((failure: unknown) => setError(failure instanceof Error ? failure.message : 'Unable to load settings.'))
 
     void supabase.auth.getSession().then(({ data, error: sessionError }) => {
@@ -47,13 +52,27 @@ export default function SettingsPage() {
       return
     }
     try {
-      await updateSettings({ gymDetectionRadius: parsedRadius, syncCooldownSeconds: parsedCooldown, theme: 'dark' })
+      await updateSettings({ gymDetectionRadius: parsedRadius, syncCooldownSeconds: parsedCooldown, theme: 'dark', workoutCommentOptions: commentOptions })
       setError('')
       setMessage('Settings saved.')
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Unable to save settings.')
       setMessage('')
     }
+  }
+
+  function addComment() {
+    const option = newComment.trim()
+    if (!option || commentOptions.some((existing) => existing.toLowerCase() === option.toLowerCase())) {
+      setError('Comment options must be non-empty and unique.')
+      setMessage('')
+      return
+    }
+    setCommentOptions([...commentOptions, option])
+    setNewComment('')
+    setIsAddingComment(false)
+    setError('')
+    setMessage('')
   }
 
   return (
@@ -90,6 +109,37 @@ export default function SettingsPage() {
             <span>seconds</span>
           </span>
         </label>
+        <div className="settings-comment-options">
+          <div className="settings-comment-heading">
+            <span className="settings-label">Workout comment options</span>
+            <button className="settings-comment-icon" type="button" aria-label="Add workout comment option"
+              aria-expanded={isAddingComment} aria-controls="settings-comment-add"
+              onClick={() => setIsAddingComment(!isAddingComment)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+            </button>
+          </div>
+          <ul>
+            {commentOptions.map((option) => <li key={option}>
+              <span>{option}</span>
+              {option !== STRENGTH_LIMIT && <button className="settings-comment-icon" type="button" onClick={() => {
+                setCommentOptions(commentOptions.filter((item) => item !== option))
+                setMessage('')
+              }} aria-label={`Remove ${option}`}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                </svg>
+              </button>}
+            </li>)}
+          </ul>
+          {isAddingComment && <form id="settings-comment-add" className="settings-comment-add"
+            onSubmit={(event) => { event.preventDefault(); addComment() }}>
+            <input className="settings-input" value={newComment} onChange={(event) => setNewComment(event.target.value)}
+              aria-label="New workout comment option" autoFocus />
+            <button type="submit">Add</button>
+          </form>}
+        </div>
         <button className="settings-save" onClick={() => void saveSettings()}>
           Save Settings
         </button>

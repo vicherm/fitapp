@@ -1,6 +1,7 @@
 import type { BodyPartGroup, Exercise, Gym, Settings, Workout, WorkoutExercise, WorkoutSet } from './types'
 import { getLocalDatabase, nextUpdatedAt, resetLocalData, validateSnapshot } from './local'
 import { mapBodyPartGroup, mapExercise, mapGym, mapSettings, mapWorkout, mapWorkoutExercise, mapWorkoutSet } from '../data/mappers'
+import { DEFAULT_WORKOUT_COMMENTS } from '../features/workoutComments'
 
 interface BackupData {
   settings: Settings[]
@@ -96,6 +97,7 @@ export async function importAllDataFromJson(file: File): Promise<{ records: numb
       ...metadata(requireId(settingIds, row.id), row.isDeleted),
       gym_detection_radius: row.gymDetectionRadius, theme: row.theme,
       sync_cooldown_seconds: row.syncCooldownSeconds ?? 3600,
+      workout_comment_options: row.workoutCommentOptions ?? [...DEFAULT_WORKOUT_COMMENTS],
     })))
     await db.rows('body_part_groups').bulkPut(groups.map((row) => ({
       ...metadata(requireId(groupIds, row.id), row.isDeleted), name: row.name,
@@ -118,6 +120,7 @@ export async function importAllDataFromJson(file: File): Promise<{ records: numb
       ...metadata(requireId(entryIds, row.id), row.isDeleted),
       workout_id: requireId(workoutIds, row.workoutId), exercise_id: requireId(exerciseIds, row.exerciseId),
       exercise_order: row.order,
+      comment: row.comment ?? null,
     })))
     await db.rows('workout_sets').bulkPut(sets.map((row) => ({
       ...metadata(requireId(setIds, row.id), row.isDeleted),

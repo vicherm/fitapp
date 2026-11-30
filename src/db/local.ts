@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import type { Database } from '../lib/database.types'
+import { DEFAULT_WORKOUT_COMMENTS, validateWorkoutCommentOptions } from '../features/workoutComments'
 
 export const dataTables = [
   'settings', 'body_part_groups', 'gyms', 'exercises',
@@ -51,6 +52,14 @@ export class LocalDatabase extends Dexie {
       await transaction.table('workout_sets').toCollection().modify((row) => {
         if (row.duration_seconds === undefined) row.duration_seconds = null
         if (row.distance_metres === undefined) row.distance_metres = null
+      })
+    })
+    this.version(6).stores({}).upgrade(async (transaction) => {
+      await transaction.table('settings').toCollection().modify((row) => {
+        if (row.workout_comment_options === undefined) row.workout_comment_options = [...DEFAULT_WORKOUT_COMMENTS]
+      })
+      await transaction.table('workout_exercises').toCollection().modify((row) => {
+        if (row.comment === undefined) row.comment = null
       })
     })
   }
@@ -129,6 +138,7 @@ export function validateSnapshot(snapshot: LocalSnapshot, userId: string): void 
 
   unique(active('settings').map((row) => row.user_id), 'Active settings')
   for (const row of snapshot.settings) {
+    validateWorkoutCommentOptions(row.workout_comment_options ?? DEFAULT_WORKOUT_COMMENTS)
     if (!Number.isInteger(row.sync_cooldown_seconds) || row.sync_cooldown_seconds < 0 || row.sync_cooldown_seconds > 2147483647) {
       throw new Error('Sync cooldown must be a nonnegative whole number of seconds, at most 2147483647.')
     }
@@ -162,6 +172,9 @@ export function validateSnapshot(snapshot: LocalSnapshot, userId: string): void 
   unique(active('workout_exercises').map((row) => `${row.workout_id}:${row.exercise_id}`), 'Workout exercises')
   unique(active('workout_exercises').map((row) => `${row.workout_id}:${row.exercise_order}`), 'Workout exercise order')
   for (const row of snapshot.workout_exercises) {
+    if (row.comment != null && (typeof row.comment !== 'string' || !row.comment.trim() || row.comment !== row.comment.trim())) {
+      throw new Error('Invalid workout exercise comment.')
+    }
     parent('exercises', row.exercise_id)
     const workout = parent('workouts', row.workout_id)
     if (!row.is_deleted && workout.is_deleted) throw new Error('An active exercise belongs to a deleted workout. Resolve the sync conflict first.')

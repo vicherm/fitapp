@@ -249,10 +249,15 @@
 }
 
 .eh-workout-gym {
+  margin-left: auto;
   color: inherit;
   letter-spacing: inherit;
   font-size: inherit;
   font-weight: inherit;
+}
+
+.eh-workout > .workout-comment-picker {
+  margin-bottom: 6px;
 }
 
 .eh-correct-exercise {

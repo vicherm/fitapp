@@ -1,6 +1,6 @@
 # GymLog - Product Specification
 
-Version: 4.25
+Version: 4.30
 Last Updated: 2026-11-30
 Status: Draft
 Target Platform: Progressive Web App (PWA)
@@ -255,6 +255,8 @@ The selected gym abbreviation is shown at the top left of the Active Workout scr
 
 The Today action at the top of Active Workout opens the current workout's summary. Exercise Details allows the exercise name and note to be corrected; its settings icon opens Exercise Settings for other exercise attributes. While editing a logged set, its time and personal-record marker are hidden, and a correction control beside Done and Delete opens exercise selection to choose a different exercise of the same type for that set. When the target exercise already has sets in that workout, the sets are combined in recorded-time order.
 
+Each workout exercise has an optional comment describing what limited weight or repetitions. An exclamation mark beside the exercise name toggles an inline row below it with a dropdown labeled Limitation containing No comment and the globally configured options; it is dark grey when empty and light when a comment is present. Selecting an option saves it and closes the row. For a new workout exercise, the comment is initialized once from the most recent earlier workout containing that exercise and logged sets: Strength limit is copied, while any other comment or no comment becomes No comment. An existing workout exercise retains its own comment. A selection made before the first set is logged is saved with that set. Comments are synchronized with workout exercises.
+
 In Exercise Details, each workout header shows workout date and gym abbreviation, with abbreviation right-aligned in the same typography as the date.
 
 The input area is compact:
@@ -423,7 +425,7 @@ Example
 
 112.5 × 5
 
-The history is read-only and serves as a reference while logging new sets.
+The set columns are read-only and serve as a reference while logging new sets.
 
 ---
 
@@ -461,6 +463,8 @@ Top section:
 - a settings icon opens Exercise Settings
 
 The screen lists all sets for that exercise, including the current workout, grouped by workout.
+
+Each workout header has the same comment exclamation mark, which shows whether a comment exists and toggles an inline dropdown row below the header to change or clear it, including for past workouts. Workout History does not display these comments.
 
 For each set, one row displays:
 
@@ -542,6 +546,7 @@ Application settings
 - Global gym detection radius, editable in metres and saved locally
 - The cooldown field displays its label and seconds unit without explanatory text.
 - Automatic sync cooldown, editable in whole seconds from 0 to 2147483647, default 3600. Zero permits an automatic attempt on every visible start/resume, still without overlap. The preference is saved locally, replicated with settings during Sync, and included in JSON backups. Existing local/server settings and older backups without the preference default to 3600.
+- Workout comment options can be added or removed and are saved with Settings. A plus icon beside the label toggles the new-option input; adding an option closes the input. Removable options have an X icon. Options must be non-empty and unique ignoring case. The initial list is Strength limit, Core/lower back, Grip, and Joint concerns; Strength limit cannot be removed. Removing another option preserves historical comments but prevents choosing that option again. The list is synced and included in JSON backups; older settings and backups use the initial list.
 
 ---
 
@@ -577,6 +582,7 @@ Otherwise, the user can
 # 7. Backup
 - Exports all local tables (settings, exercises, body part groups, gyms, workouts, workout exercises, workout sets) in JSON format
 - Includes tombstones but excludes local sync metadata. Export does not trigger sync.
+- Includes workout exercise comments and configured comment options. Older backups without comments restore them as No comment.
 
 # 8. Restore
 - Importing a JSON backup replaces all current local data

@@ -8,6 +8,7 @@ import type {
   WorkoutSet,
 } from '../db/types'
 import type { ServerRow } from '../db/local'
+import { DEFAULT_WORKOUT_COMMENTS } from '../features/workoutComments'
 
 export function mapSettings(row: ServerRow<'settings'>): Settings {
   return {
@@ -15,6 +16,7 @@ export function mapSettings(row: ServerRow<'settings'>): Settings {
     isDeleted: row.is_deleted,
     gymDetectionRadius: row.gym_detection_radius,
     syncCooldownSeconds: row.sync_cooldown_seconds,
+    workoutCommentOptions: row.workout_comment_options ?? [...DEFAULT_WORKOUT_COMMENTS],
     theme: row.theme,
   }
 }
@@ -65,6 +67,7 @@ export function mapWorkoutExercise(row: ServerRow<'workout_exercises'>): Workout
     workoutId: row.workout_id,
     exerciseId: row.exercise_id,
     order: row.exercise_order,
+    comment: row.comment ?? undefined,
   }
 }
 

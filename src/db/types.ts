@@ -1,5 +1,6 @@
 export interface Settings {
   syncCooldownSeconds: number
+  workoutCommentOptions: string[]
   id: string
   isDeleted: boolean
   gymDetectionRadius: number // metres
@@ -49,6 +50,7 @@ export interface WorkoutExercise {
   workoutId: string
   exerciseId: string
   order: number
+  comment?: string
 }
 
 export interface WorkoutSet {

@@ -1,0 +1,40 @@
+.workout-comment-button {
+  display: flex;
+  flex: none;
+  padding: 5px;
+  border: 0;
+  background: transparent;
+  color: #606570;
+  cursor: pointer;
+}
+
+.workout-comment-button.has-comment {
+  color: var(--text-h);
+}
+
+.workout-comment-button svg {
+  width: 22px;
+  height: 22px;
+}
+
+.workout-comment-picker {
+  color: var(--text-h);
+  font: inherit;
+}
+
+.workout-comment-picker label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.workout-comment-picker select {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-h);
+}
