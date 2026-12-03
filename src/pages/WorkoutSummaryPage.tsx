@@ -21,6 +21,7 @@ import { calculatePersonalRecordsByGym, getPersonalRecordGroupKey } from '../fea
 import './WorkoutSummaryPage.css'
 
 interface SummaryExercise {
+  id: string
   bodyPartName: string
   exerciseName: string
   stravaExerciseType?: string
@@ -102,6 +103,7 @@ async function loadSummary(workoutId: string): Promise<WorkoutSummary | null> {
       const currentGroupKey = getPersonalRecordGroupKey(workout.gymId, exercise?.machine === true)
 
       return {
+        id: workoutExercise.exerciseId,
         bodyPartName: exercise ? groupById.get(exercise.bodyPartGroupId)?.name ?? 'Unassigned' : 'Unknown',
         exerciseName: exercise ? getExerciseDisplayName(exercise) : 'Unknown exercise',
         type: exercise?.type ?? 'standard',
@@ -418,10 +420,15 @@ export default function WorkoutSummaryPage() {
         ) : (
           exercisesWithSets.map((exercise, index) => (
             <article className="ws-exercise" key={`${exercise.exerciseName}-${index}`}>
-              <div className="ws-exercise-heading">
+              <button
+                type="button"
+                className="ws-exercise-heading ws-exercise-btn"
+                onClick={() => navigate(`/exercises/${exercise.id}`)}
+                aria-label={`View details for ${exercise.exerciseName}`}
+              >
                 <span className="ws-body-part">{exercise.bodyPartName}</span>
                 <h2>{exercise.exerciseName}</h2>
-              </div>
+              </button>
               <div className="ws-sets">
                 {exercise.sets.map((set) => (
                   <div className="ws-set-row" key={set.id}>

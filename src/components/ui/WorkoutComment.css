@@ -1,10 +1,15 @@
 .workout-comment-button {
   display: flex;
   flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
   padding: 5px;
   border: 0;
   background: transparent;
   color: #606570;
+  font-size: inherit;
   cursor: pointer;
 }
 
@@ -13,8 +18,8 @@
 }
 
 .workout-comment-button svg {
-  width: 22px;
-  height: 22px;
+  width: 1em;
+  height: 1em;
 }
 
 .workout-comment-picker {

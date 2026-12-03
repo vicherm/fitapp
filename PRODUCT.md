@@ -1,7 +1,7 @@
 # GymLog - Product Specification
 
-Version: 4.31
-Last Updated: 2026-11-30
+Version: 4.32
+Last Updated: 2026-12-01
 Status: Current Implementation
 Target Platform: Progressive Web App (PWA)
 Primary User: Personal use (single user)
@@ -183,7 +183,7 @@ The compact Workout Summary page is opened by clicking anywhere on a workout car
 restores the same calendar month, selected date, and workout-list position. Active Workout provides a Today action that opens the current workout's summary; its back action returns to Active Workout.
 
 Its header shows the workout date, gym name, start time, and duration from workout start to the latest logged set. Below the header, exercises are listed by their earliest logged set, first to last;
- each exercise shows its body part group, exercise name, and logged set values with each set's type and local time, on separate rows.
+ each exercise shows its body part group, exercise name, and logged set values with each set's type and local time, on separate rows. Clicking on an exercise opens the Exercise Details page for that exercise.
 The Workout Summary displays the gym name as text. Clicking the name reveals a gym dropdown; the selected gym is saved on the workout and applies to all workout exercises when calculating and displaying gym-specific information. A saved workout note is displayed only when present; the user can add, edit, or explicitly delete it, and saving a blank note removes it. Workout notes are preserved in JSON backups and restores.
 
 At the end of Workout Summary, Delete Workout requires a five-second delay followed by an explicit confirmation. Confirming permanently deletes that workout and its logged sets from GymLog; an uploaded Strava activity is not deleted. Cancel abandons the deletion.
