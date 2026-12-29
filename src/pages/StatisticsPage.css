@@ -48,6 +48,8 @@
 }
 
 .statistics-metric span,
+.statistics-weekdays h2,
+.statistics-hours h2,
 .statistics-gyms h2 {
   color: var(--text);
   font-size: 0.78rem;
@@ -62,13 +64,79 @@
   text-align: right;
 }
 
+.statistics-weekdays,
+.statistics-hours,
 .statistics-gyms {
   margin-top: 24px;
 }
 
+.statistics-weekdays h2,
+.statistics-hours h2,
 .statistics-gyms h2 {
   margin: 0 0 8px;
   font-size: 0.8rem;
+}
+
+.statistics-chart {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 12px;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.statistics-chart-hourly {
+  gap: 2px;
+}
+
+.statistics-chart-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.statistics-chart-hourly .statistics-chart-item {
+  container-type: inline-size;
+}
+
+.statistics-chart-count {
+  color: var(--text-h);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.statistics-chart-hourly .statistics-chart-count {
+  line-height: 1rem;
+}
+
+.statistics-chart-track {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 120px;
+}
+
+.statistics-chart-bar {
+  width: 100%;
+  max-width: 28px;
+  border-radius: 4px 4px 0 0;
+  background: var(--accent);
+}
+
+.statistics-chart-label {
+  color: var(--text);
+  font-size: 0.7rem;
+}
+
+.statistics-chart-hourly .statistics-chart-label {
+  font-size: min(0.7rem, 75cqw);
 }
 
 .statistics-gym-scroll-container {

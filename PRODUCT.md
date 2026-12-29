@@ -1,7 +1,7 @@
 # GymLog - Product Specification
 
-Version: 4.33
-Last Updated: 2026-12-27
+Version: 4.37
+Last Updated: 2026-12-29
 Status: Current Implementation
 Target Platform: Progressive Web App (PWA)
 Primary User: Personal use (single user)
@@ -155,9 +155,12 @@ Statistics is accessible from Home and displays:
 - average number of logged sets per recorded workout, including workouts with no sets
 - average elapsed time per logged set for workouts containing sets, measured from workout start to the latest logged set
 - average workout duration, using the latest logged set as the workout end when available
+- a bar chart of workout counts by local day of week, ordered Monday through Sunday, including days with no workouts
+- a screen-width bar chart of workout counts by local start hour, from the first through the last hour used, including empty hours in between; when no valid times exist, a message replaces the chart
 - the top gyms by workout count, displayed as a scrollable list; each gym shows its abbreviation, full name, workout count, and percentage of all workouts; the list can be scrolled to view all gyms
 
 Set-based statistics include warmup, working, and unclassified sets.
+For workouts with sets, an elapsed time from workout start to latest set of less than 30 seconds per set indicates late logging. These workouts are excluded from both the total and the denominator of time-per-set and workout-duration averages, and from the start-hour chart, but remain included in counts, date-based statistics, and other non-time statistics. Exactly 30 seconds per set remains eligible. Workouts without sets remain included in the workout-duration average and start-hour chart.
 
 ## More
 The More page provides navigation to:

@@ -1,31 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import type { Gym } from '../db/types'
 import { listGyms } from '../data/gyms'
 import { listWorkoutExercises, listWorkoutSets, listWorkouts } from '../data/workouts'
+import { calculateStatistics, getActiveHours, type Statistics } from '../features/statistics'
 import './StatisticsPage.css'
-
-interface GymStatistic {
-  gym: Gym
-  workoutCount: number
-}
-
-interface Statistics {
-  workoutCount: number
-  averageWorkoutsPerWeek: number
-  averageSetsPerWorkout: number
-  averageTimePerSetSeconds: number
-  averageDurationMinutes: number
-  topGyms: GymStatistic[]
-}
-
-function startOfWeek(input: Date): Date {
-  const date = new Date(input.getFullYear(), input.getMonth(), input.getDate())
-  const day = date.getDay()
-  const daysSinceMonday = (day + 6) % 7
-  date.setDate(date.getDate() - daysSinceMonday)
-  return date
-}
 
 function formatDuration(minutes: number): string {
   if (minutes < 60) return `${minutes}m`
@@ -63,78 +41,38 @@ async function loadStatistics(): Promise<Statistics> {
     listWorkoutSets(),
   ])
 
-  if (workouts.length === 0) {
-    return {
-      workoutCount: 0,
-      averageWorkoutsPerWeek: 0,
-      averageSetsPerWorkout: 0,
-      averageTimePerSetSeconds: 0,
-      averageDurationMinutes: 0,
-      topGyms: [],
-    }
-  }
+  return calculateStatistics(workouts, gyms, workoutExercises, workoutSets)
+}
 
-  const setsByWorkoutId = new Map<string, Date[]>()
-  const workoutByExerciseId = new Map<string, string>()
-  for (const workoutExercise of workoutExercises) {
-    workoutByExerciseId.set(workoutExercise.id!, workoutExercise.workoutId)
-  }
-  for (const workoutSet of workoutSets) {
-    const workoutId = workoutByExerciseId.get(workoutSet.workoutExerciseId)
-    if (workoutId === undefined) continue
-    const timestamps = setsByWorkoutId.get(workoutId) ?? []
-    timestamps.push(workoutSet.timestamp)
-    setsByWorkoutId.set(workoutId, timestamps)
-  }
+function StatisticsBarChart({ items, hourly = false }: {
+  items: { label: string; shortLabel: string; count: number }[]
+  hourly?: boolean
+}) {
+  const maxCount = Math.max(...items.map(({ count }) => count))
 
-  const totalSetCount = workouts.reduce(
-    (total, workout) => total + (setsByWorkoutId.get(workout.id!)?.length ?? 0),
-    0,
+  return (
+    <ol
+      className={`statistics-chart${hourly ? ' statistics-chart-hourly' : ''}`}
+      style={hourly ? { gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` } : undefined}
+    >
+      {items.map(({ label, shortLabel, count }) => (
+        <li className="statistics-chart-item" key={label} aria-label={`${label}: ${count} workouts`}>
+          <span
+            className="statistics-chart-count"
+            style={hourly ? { fontSize: `min(0.8rem, ${150 / String(count).length}cqw)` } : undefined}
+            aria-hidden="true"
+          >{count}</span>
+          <span className="statistics-chart-track" aria-hidden="true">
+            <span
+              className="statistics-chart-bar"
+              style={{ height: `${maxCount === 0 ? 0 : count / maxCount * 100}%` }}
+            />
+          </span>
+          <span className="statistics-chart-label" aria-hidden="true">{shortLabel}</span>
+        </li>
+      ))}
+    </ol>
   )
-
-  const sortedWorkouts = [...workouts].sort((left, right) => left.startTime.getTime() - right.startTime.getTime())
-  const firstWeek = startOfWeek(sortedWorkouts[0].startTime)
-  const lastWeek = startOfWeek(sortedWorkouts[sortedWorkouts.length - 1].startTime)
-  const weekCount = Math.max(1, Math.floor((lastWeek.getTime() - firstWeek.getTime()) / (7 * 24 * 60 * 60 * 1000)) + 1)
-
-  let totalDurationMinutes = 0
-  let totalSetDurationMilliseconds = 0
-  for (const workout of workouts) {
-    const setTimes = setsByWorkoutId.get(workout.id!) ?? []
-    const latestSetTime = setTimes.reduce<Date | undefined>(
-      (latest, timestamp) => (!latest || timestamp > latest ? timestamp : latest),
-      undefined,
-    )
-    const endTime = latestSetTime ?? workout.endTime
-    if (endTime) {
-      totalDurationMinutes += Math.max(0, Math.floor((endTime.getTime() - workout.startTime.getTime()) / 60000))
-    }
-    if (setTimes.length > 0 && latestSetTime) {
-      totalSetDurationMilliseconds += Math.max(0, latestSetTime.getTime() - workout.startTime.getTime())
-    }
-  }
-
-  const gymById = new Map(gyms.map((gym) => [gym.id!, gym]))
-  const workoutCountByGymId = new Map<string, number>()
-  for (const workout of workouts) {
-    if (workout.gymId === undefined) continue
-    workoutCountByGymId.set(workout.gymId, (workoutCountByGymId.get(workout.gymId) ?? 0) + 1)
-  }
-
-  const topGyms = Array.from(workoutCountByGymId.entries())
-    .map(([gymId, workoutCount]) => ({ gym: gymById.get(gymId), workoutCount }))
-    .filter((entry): entry is GymStatistic => entry.gym !== undefined)
-    .sort((left, right) => right.workoutCount - left.workoutCount || left.gym.name.localeCompare(right.gym.name))
-
-  return {
-    workoutCount: workouts.length,
-    averageWorkoutsPerWeek: workouts.length / weekCount,
-    averageSetsPerWorkout: totalSetCount / workouts.length,
-    averageTimePerSetSeconds:
-      totalSetCount === 0 ? 0 : totalSetDurationMilliseconds / totalSetCount / 1000,
-    averageDurationMinutes: totalDurationMinutes / workouts.length,
-    topGyms,
-  }
 }
 
 export default function StatisticsPage() {
@@ -145,6 +83,8 @@ export default function StatisticsPage() {
   }, [])
 
   if (!statistics) return <main className="statistics-page">Loading...</main>
+
+  const activeHours = getActiveHours(statistics.workoutsByHour)
 
   return (
     <main className="statistics-page">
@@ -176,6 +116,25 @@ export default function StatisticsPage() {
           <span>Average workout duration</span>
           <strong>{formatAverageDuration(statistics.averageDurationMinutes)}</strong>
         </article>
+      </section>
+
+      <section className="statistics-weekdays" aria-labelledby="statistics-weekdays-title">
+        <h2 id="statistics-weekdays-title">Workouts by day of week</h2>
+        <StatisticsBarChart items={statistics.workoutsByWeekday.map(({ day, count }) => ({
+          label: day, shortLabel: day.slice(0, 3), count,
+        }))} />
+      </section>
+
+      <section className="statistics-hours" aria-labelledby="statistics-hours-title">
+        <h2 id="statistics-hours-title">Workouts by start hour</h2>
+        {activeHours.length === 0 ? (
+          <p className="statistics-empty">No valid workout times recorded yet.</p>
+        ) : (
+          <StatisticsBarChart hourly items={activeHours.map(({ count, hour }) => {
+            const label = String(hour).padStart(2, '0')
+            return { label: `${label}:00–${label}:59`, shortLabel: label, count }
+          })} />
+        )}
       </section>
 
       <section className="statistics-gyms" aria-labelledby="statistics-gyms-title">
