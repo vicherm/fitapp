@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { WorkoutSet } from '../src/db/types'
-import { initialSetIsWarmup } from '../src/features/setClassification'
+import { initialSetIsWarmup, restoredSetIsWarmup, setClassificationSource } from '../src/features/setClassification'
 import SetClassification from '../src/components/ui/SetClassification'
 
 function set(isWarmup?: boolean): WorkoutSet {
@@ -64,5 +64,27 @@ describe('set classification prefill', () => {
     expect(initialSetIsWarmup([], [])).toBe(true)
     expect(initialSetIsWarmup([], [set(), set(false)])).toBe(true)
     expect(initialSetIsWarmup([set()], [set(false)])).toBe(true)
+  })
+
+  it('refreshes the draft type when its source set is corrected', () => {
+    const source = setClassificationSource([set(true)], [])
+    expect(restoredSetIsWarmup([set(false)], [], true, source)).toBe(false)
+    expect(restoredSetIsWarmup([set(true)], [], false, setClassificationSource([set(false)], []))).toBe(true)
+    expect(restoredSetIsWarmup([], [set(false)], true, source)).toBe(false)
+  })
+
+  it('preserves a manually selected draft type when its source is unchanged', () => {
+    const source = setClassificationSource([set(true)], [])
+    expect(restoredSetIsWarmup([set(true)], [set(false)], false, source)).toBe(false)
+    expect(restoredSetIsWarmup([{ ...set(false), id: 'earlier' }, set(true)], [], false, source)).toBe(false)
+    expect(restoredSetIsWarmup([], [], false, null)).toBe(false)
+    expect(restoredSetIsWarmup([set(true)], [], false, undefined)).toBe(false)
+  })
+
+  it('uses the new source if the original set is removed or replaced', () => {
+    const source = setClassificationSource([set(false)], [])
+    expect(restoredSetIsWarmup([], [], false, source)).toBe(true)
+    expect(restoredSetIsWarmup([set()], [], false, source)).toBe(true)
+    expect(restoredSetIsWarmup([{ ...set(true), id: 'other' }], [], false, source)).toBe(true)
   })
 })

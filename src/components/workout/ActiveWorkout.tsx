@@ -21,7 +21,7 @@ import NumericKeypad from '../ui/NumericKeypad'
 import SetClassification from '../ui/SetClassification'
 import WorkoutComment from '../ui/WorkoutComment'
 import { DEFAULT_WORKOUT_COMMENTS } from '../../features/workoutComments'
-import { initialSetIsWarmup } from '../../features/setClassification'
+import { initialSetIsWarmup, restoredSetIsWarmup, setClassificationSource, type SetClassificationSource } from '../../features/setClassification'
 import { formatSet, parseDuration } from '../../features/exerciseTypes'
 import {
   calculatePersonalRecords,
@@ -51,6 +51,7 @@ interface ActiveWorkoutDraft {
   activeField: Field | null
   prefilledFields: Field[]
   isWarmup?: boolean
+  classificationSource?: SetClassificationSource | null
   comment?: string | null
 }
 
@@ -113,7 +114,8 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
   const isHydratingDraftRef = useRef(false)
   const prefilledFieldsRef = useRef<Set<Field>>(new Set())
   const skipNextPrefillRef = useRef(false)
-  const restoredClassificationRef = useRef(false)
+  const restoredClassificationRef = useRef<Pick<ActiveWorkoutDraft, 'isWarmup' | 'classificationSource'> | null>(null)
+  const classificationSourceRef = useRef<SetClassificationSource | null | undefined>(undefined)
   const previousSequenceRef = useRef<WorkoutSet[]>([])
   const previousSequencePositionRef = useRef(0)
   const logCooldownUntilRef = useRef(0)
@@ -243,6 +245,8 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
       setMinutes(typeof draft.minutes === 'string' ? draft.minutes : '')
       setSeconds(typeof draft.seconds === 'string' ? draft.seconds : '')
       restoredClassificationRef.current = typeof draft.isWarmup === 'boolean'
+        ? { isWarmup: draft.isWarmup, classificationSource: draft.classificationSource }
+        : null
       if (typeof draft.isWarmup === 'boolean') setIsWarmup(draft.isWarmup)
       setActiveField(
         draft.activeField === null
@@ -286,11 +290,12 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
       seconds,
       activeField,
       isWarmup,
+      classificationSource: classificationSourceRef.current,
       comment: comment ?? null,
       prefilledFields: Array.from(prefilledFieldsRef.current),
     }
     sessionStorage.setItem(ACTIVE_WORKOUT_DRAFT_KEY, JSON.stringify(draft))
-  }, [w?.id, exercise?.id, weight, reps, distance, minutes, seconds, activeField, isWarmup, comment])
+  }, [w?.id, exercise?.id, weight, reps, distance, minutes, seconds, activeField, isWarmup, comment, currentSets])
 
   // Load history whenever exercise or workout changes
   useEffect(() => {
@@ -398,10 +403,12 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
       previousSequenceRef.current = sequenceMatchingStopped ? [] : previousSequence
       previousSequencePositionRef.current = sequenceMatchingStopped ? 0 : previousSequencePosition
 
-      if (!skipNextPrefillRef.current || !restoredClassificationRef.current) {
-        setIsWarmup(initialSetIsWarmup(currentWorkoutSets, previousSequence))
-      }
-      restoredClassificationRef.current = false
+      const restored = restoredClassificationRef.current
+      classificationSourceRef.current = setClassificationSource(currentWorkoutSets, previousSequence)
+      setIsWarmup(skipNextPrefillRef.current && typeof restored?.isWarmup === 'boolean'
+        ? restoredSetIsWarmup(currentWorkoutSets, previousSequence, restored.isWarmup, restored.classificationSource)
+        : initialSetIsWarmup(currentWorkoutSets, previousSequence))
+      restoredClassificationRef.current = null
 
       // Avoid overriding restored draft values once after hydration.
       if (skipNextPrefillRef.current) {
@@ -539,6 +546,7 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
     if (!hasLoggedSet) await updateWorkout(w.id, { startTime: loggedAt })
     if (saved) {
       setActiveField(null)
+      classificationSourceRef.current = setClassificationSource([saved], [])
       setIsWarmup(saved.isWarmup ?? true)
       setCurrentSets((prev) => prev.some((set) => set.id === saved.id) ? prev : [...prev, saved])
       if (exercise.type === 'timed') {
