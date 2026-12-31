@@ -1,7 +1,7 @@
 # GymLog - Product Specification
 
-Version: 4.37
-Last Updated: 2026-12-29
+Version: 4.38
+Last Updated: 2026-12-31
 Status: Current Implementation
 Target Platform: Progressive Web App (PWA)
 Primary User: Personal use (single user)
@@ -354,6 +354,8 @@ Distance exercises log repetitions, weight and positive decimal metres per repet
 ### Set Type
 
 Each new set is marked as warmup or working. The borderless barbell button to the right of the exercise name toggles the type while logging and focuses LOG when it is available, without changing the active input field. The initial type comes from the last set of this exercise in the current workout; for its first set, it comes from the first set of the most recent previous workout containing the exercise. If that set is unclassified or does not exist, the default is warmup. The next set inherits the type just logged, independently of weight and repetition suggestions. If that source set is corrected or replaced while away, its current type overrides the saved draft type; otherwise a manually selected draft type is preserved.
+
+When logging a warmup set for a standard or distance exercise, if its weight is at least the weight of the first working set in the most recent previous workout containing that exercise, GymLog asks whether to mark it as working. Accepting logs it as working; declining logs it as warmup. No prompt is shown if the previous workout has no working set or its first working set has no weight.
 
 Individual sets show a white barbell for working, a dark grey barbell for warmup, and a near-black grey barbell for unclassified in Active Workout, Exercise Details, and Workout Summary. Set-list icons are right-aligned, except in Exercise Details where they appear immediately before the right-aligned set time. The icons have accessible type labels. In Exercise Details, the barbell button changes the type; an unclassified set first changes to warmup. Changing type does not change statistics or personal records.
 

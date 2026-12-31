@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { WorkoutSet } from '../src/db/types'
-import { initialSetIsWarmup, restoredSetIsWarmup, setClassificationSource } from '../src/features/setClassification'
+import { initialSetIsWarmup, restoredSetIsWarmup, setClassificationSource, shouldSuggestWorkingSet } from '../src/features/setClassification'
 import SetClassification from '../src/components/ui/SetClassification'
 
 function set(isWarmup?: boolean): WorkoutSet {
@@ -11,6 +11,28 @@ function set(isWarmup?: boolean): WorkoutSet {
     weight: 20, reps: 8, timestamp: new Date(), isWarmup,
   }
 }
+
+describe('working set reminder', () => {
+  const previous = [set(true), { ...set(false), weight: 40 }, { ...set(false), weight: 30 }]
+
+  it('suggests working at or above the first working-set weight', () => {
+    expect(shouldSuggestWorkingSet(true, 39.9, previous)).toBe(false)
+    expect(shouldSuggestWorkingSet(true, 40, previous)).toBe(true)
+    expect(shouldSuggestWorkingSet(true, 45, previous)).toBe(true)
+    expect(shouldSuggestWorkingSet(false, 45, previous)).toBe(false)
+  })
+
+  it('does not suggest working without a current weight or a first working-set weight', () => {
+    expect(shouldSuggestWorkingSet(true, undefined, previous)).toBe(false)
+    expect(shouldSuggestWorkingSet(true, 40, [])).toBe(false)
+    expect(shouldSuggestWorkingSet(true, 40, [set(), set(true)])).toBe(false)
+    expect(shouldSuggestWorkingSet(true, 40, [{ ...set(false), weight: undefined }, set(false)])).toBe(false)
+  })
+
+  it('recognizes zero as a valid working weight', () => {
+    expect(shouldSuggestWorkingSet(true, 0, [{ ...set(false), weight: 0 }])).toBe(true)
+  })
+})
 
 describe('set classification prefill', () => {
   it('uses the most recent current set instead of the previous workout', () => {

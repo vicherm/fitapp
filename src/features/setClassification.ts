@@ -14,6 +14,11 @@ export function initialSetIsWarmup(currentSets: WorkoutSet[], previousSets: Work
   return setClassificationSource(currentSets, previousSets)?.isWarmup ?? true
 }
 
+export function shouldSuggestWorkingSet(isWarmup: boolean, weight: number | undefined, previousSets: WorkoutSet[]): boolean {
+  const firstWorkingWeight = previousSets.find((set) => set.isWarmup === false)?.weight
+  return isWarmup && weight !== undefined && firstWorkingWeight !== undefined && weight >= firstWorkingWeight
+}
+
 export function restoredSetIsWarmup(
   currentSets: WorkoutSet[],
   previousSets: WorkoutSet[],

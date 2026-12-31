@@ -21,7 +21,7 @@ import NumericKeypad from '../ui/NumericKeypad'
 import SetClassification from '../ui/SetClassification'
 import WorkoutComment from '../ui/WorkoutComment'
 import { DEFAULT_WORKOUT_COMMENTS } from '../../features/workoutComments'
-import { initialSetIsWarmup, restoredSetIsWarmup, setClassificationSource, type SetClassificationSource } from '../../features/setClassification'
+import { initialSetIsWarmup, restoredSetIsWarmup, setClassificationSource, shouldSuggestWorkingSet, type SetClassificationSource } from '../../features/setClassification'
 import { formatSet, parseDuration } from '../../features/exerciseTypes'
 import {
   calculatePersonalRecords,
@@ -502,6 +502,14 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
       && !window.confirm(`Log ${wNum} kg × ${rNum}?\n\n${warningReasons.join('\n')}`)
     ) return
 
+    const loggedIsWarmup = shouldSuggestWorkingSet(
+      isWarmup,
+      exercise.type === 'timed' ? undefined : wNum,
+      previousWorkoutSets[0] ?? [],
+    ) && window.confirm('This weight is at least the first working-set weight from the previous workout. Mark this set as working?\n\nChoose Cancel to log it as warmup.')
+      ? false
+      : isWarmup
+
     logCooldownUntilRef.current = Date.now() + LOG_SET_COOLDOWN_MS
     setIsLogCoolingDown(true)
     window.setTimeout(() => {
@@ -540,7 +548,7 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
       reps: exercise.type === 'timed' ? undefined : rNum,
       durationSeconds: exercise.type === 'timed' ? duration : undefined,
       distanceMetres: exercise.type === 'distance' ? dNum : undefined,
-      isWarmup,
+      isWarmup: loggedIsWarmup,
       timestamp: loggedAt,
     })
     if (!hasLoggedSet) await updateWorkout(w.id, { startTime: loggedAt })
@@ -693,7 +701,7 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [activeField, exercise, workoutExercise, weight, reps, distance, minutes, seconds, isWarmup, isHistoryLoading, historyError, currentSets.length, w, comment])
+  }, [activeField, exercise, workoutExercise, weight, reps, distance, minutes, seconds, isWarmup, isHistoryLoading, historyError, currentSets.length, previousWorkoutSets, w, comment])
 
   function selectField(field: Field) {
     setActiveField(field)
