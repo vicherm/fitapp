@@ -1,7 +1,8 @@
 import { createLocalRow, deleteLocalRow, getLocalDatabase, getLocalRow, listLocalRows, nextUpdatedAt, updateLocalRow, validateSnapshot, type LocalDatabase } from '../db/local'
 import { mapWorkout, mapWorkoutExercise, mapWorkoutSet } from './mappers'
-import type { Workout, WorkoutExercise, WorkoutSet } from '../db/types'
+import type { Exercise, Workout, WorkoutExercise, WorkoutSet } from '../db/types'
 import { getSettings } from './settings'
+import { listExercises } from './exercises'
 import { DEFAULT_WORKOUT_COMMENTS, STRENGTH_LIMIT } from '../features/workoutComments'
 
 export async function listWorkouts(includeDeleted = false): Promise<Workout[]> {
@@ -53,6 +54,47 @@ export async function listWorkoutSets(workoutExerciseIds?: string[], includeDele
   return (await listLocalRows('workout_sets', includeDeleted))
     .filter((row) => !workoutExerciseIds || workoutExerciseIds.includes(row.workout_exercise_id))
     .sort((a, b) => Date.parse(a.performed_at) - Date.parse(b.performed_at)).map(mapWorkoutSet)
+}
+
+export async function suggestStartingExercise(before: Date): Promise<Exercise | null> {
+  const workouts = (await listWorkouts())
+    .filter((workout) => workout.startTime < before)
+    .sort((a, b) => b.startTime.getTime() - a.startTime.getTime())
+    .slice(0, 10)
+  if (workouts.length === 0) return null
+
+  const entries = await listWorkoutExercises(workouts.map((workout) => workout.id))
+  const [sets, exercises] = await Promise.all([
+    listWorkoutSets(entries.map((entry) => entry.id)),
+    listExercises(),
+  ])
+  const entryById = new Map(entries.map((entry) => [entry.id, entry]))
+  const firstExerciseByWorkout = new Map<string, string>()
+  for (const set of sets) {
+    const entry = entryById.get(set.workoutExerciseId)
+    if (entry && !firstExerciseByWorkout.has(entry.workoutId)) {
+      firstExerciseByWorkout.set(entry.workoutId, entry.exerciseId)
+    }
+  }
+
+  const exerciseById = new Map(exercises.map((exercise) => [exercise.id, exercise]))
+  const counts = new Map<string, number>()
+  for (const workout of workouts) {
+    const exerciseId = firstExerciseByWorkout.get(workout.id)
+    if (exerciseId && exerciseById.has(exerciseId)) {
+      counts.set(exerciseId, (counts.get(exerciseId) ?? 0) + 1)
+    }
+  }
+
+  let bestId: string | undefined
+  let bestCount = 0
+  for (const [exerciseId, count] of counts) {
+    if (count > bestCount) {
+      bestId = exerciseId
+      bestCount = count
+    }
+  }
+  return bestId ? exerciseById.get(bestId) ?? null : null
 }
 
 export async function createWorkout(input: Pick<Workout, 'gymId' | 'startTime'>): Promise<Workout> {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import type { Exercise, Gym, WorkoutExercise, WorkoutSet } from '../../db/types'
+import type { Exercise, Gym, Workout, WorkoutExercise, WorkoutSet } from '../../db/types'
 import { getSettings } from '../../data/settings'
 import { getExercise } from '../../data/exercises'
 import { getGym, listGyms } from '../../data/gyms'
@@ -13,6 +13,7 @@ import {
   listWorkoutExercises,
   listWorkoutSets,
   listWorkouts,
+  suggestStartingExercise,
   updateWorkout,
   updateWorkoutExerciseComment,
 } from '../../data/workouts'
@@ -111,6 +112,8 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
   const [personalRecordGroupKeyBySetId, setPersonalRecordGroupKeyBySetId] = useState<Map<string, string>>(new Map())
   const [notification, setNotification] = useState<string | null>(null)
   const [isLogCoolingDown, setIsLogCoolingDown] = useState(false)
+  const [isStartingWorkout, setIsStartingWorkout] = useState(false)
+  const isStartingWorkoutRef = useRef(false)
   const isHydratingDraftRef = useRef(false)
   const prefilledFieldsRef = useRef<Set<Field>>(new Set())
   const skipNextPrefillRef = useRef(false)
@@ -453,22 +456,39 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
     return () => { active = false }
   }, [exercise, w])
 
-  async function handleSelectExercise(ex: Exercise, restoredComment?: string | null) {
-    if (!w?.id) {
+  async function handleSelectExercise(ex: Exercise, restoredComment?: string | null, activeWorkout = w) {
+    if (!activeWorkout?.id) {
       setExercise(ex)
       setWorkoutExercise(null)
       setComment(undefined)
       return
     }
 
-    const [workoutExercise, settings] = await Promise.all([getWorkoutExercise(w.id, ex.id), getSettings()])
+    const [workoutExercise, settings] = await Promise.all([getWorkoutExercise(activeWorkout.id, ex.id), getSettings()])
     const initialComment = workoutExercise ? workoutExercise.comment
       : restoredComment !== undefined ? restoredComment ?? undefined
-        : await initialWorkoutExerciseComment(w, ex.id)
+        : await initialWorkoutExerciseComment(activeWorkout, ex.id)
     setCommentOptions(settings?.workoutCommentOptions ?? [...DEFAULT_WORKOUT_COMMENTS])
     setComment(initialComment)
     setWorkoutExercise(workoutExercise ?? null)
     setExercise(ex)
+  }
+
+  async function handleStartWorkout(gymId: string) {
+    if (isStartingWorkoutRef.current) return
+    isStartingWorkoutRef.current = true
+    setIsStartingWorkout(true)
+    setSetError(null)
+    try {
+      const suggested = pendingExercise || exercise ? null : await suggestStartingExercise(new Date())
+      const created: Workout = await startWorkout(gymId)
+      if (suggested) await handleSelectExercise(suggested, undefined, created)
+    } catch (failure: unknown) {
+      setSetError(failure instanceof Error ? failure.message : 'Could not start workout.')
+    } finally {
+      isStartingWorkoutRef.current = false
+      setIsStartingWorkout(false)
+    }
   }
 
   async function logSet() {
@@ -721,7 +741,7 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
     })
   }
 
-  if (isLoading) return <div className="aw-loading">Loading…</div>
+  if (isLoading || isStartingWorkout) return <div className="aw-loading">Loading…</div>
 
   if (!w) {
     const canStart = selectedGymId !== ''
@@ -733,6 +753,7 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
             Home
           </Link>
           {error && <p role="alert">{error}</p>}
+          {setError && <p role="alert">{setError}</p>}
           {gyms.length > 0 ? (
             <>
               <label className="aw-start-label" htmlFor="aw-gym-select">
@@ -757,7 +778,7 @@ export default function ActiveWorkout({ workout, pendingExercise }: Props) {
                 className="aw-start-btn"
                 onClick={() => {
                   if (canStart) {
-                    void startWorkout(selectedGymId)
+                    void handleStartWorkout(selectedGymId)
                   }
                 }}
                 disabled={!canStart}

@@ -1,6 +1,6 @@
 # GymLog - Product Specification
 
-Version: 4.38
+Version: 4.39
 Last Updated: 2026-12-31
 Status: Current Implementation
 Target Platform: Progressive Web App (PWA)
@@ -281,6 +281,8 @@ If no exercise is selected, tapping the exercise name opens the Exercise Selecti
 The user can change the current exercise by tapping its name.
 
 After selecting an exercise, the selection is immediately transferred back to Active Workout and becomes the current exercise.
+
+When starting a new workout, GymLog preselects the exercise most often logged first in the last 10 earlier workouts. The first exercise is determined by the earliest logged set; workouts without sets do not contribute a choice. Ties are resolved in favor of the exercise most recently logged first. If no eligible exercise exists, none is preselected. The user can change the selection, and returning to an existing workout preserves its draft instead of applying this suggestion.
 
 Exercises have a type selected in Exercise Editor or Exercise Settings: standard (weight and repetitions), timed (duration only), or distance (repetitions, weight, and metres per repetition). The type can be changed only before the exercise has any logged sets, including deleted sets. Existing exercises default to standard.
 

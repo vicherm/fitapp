@@ -7,7 +7,7 @@ import {
 } from '../src/db/local'
 import { emptyServerSnapshot, manualSync, pullIntoLocal, pushFromLocal } from '../src/db/sync'
 import { exportAllDataToJson, importAllDataFromJson } from '../src/db/backup'
-import { createWorkoutExercise, createWorkoutSet, initialWorkoutExerciseComment, listWorkoutExercises, listWorkoutSets, moveWorkoutSet, resequenceWorkoutSets, updateWorkoutExerciseComment, updateWorkoutSet } from '../src/data/workouts'
+import { createWorkoutExercise, createWorkoutSet, initialWorkoutExerciseComment, listWorkoutExercises, listWorkoutSets, moveWorkoutSet, resequenceWorkoutSets, suggestStartingExercise, updateWorkoutExerciseComment, updateWorkoutSet } from '../src/data/workouts'
 import { uploadWorkoutToStrava, downloadWorkoutStravaJson } from '../src/data/strava'
 import { supabase } from '../src/lib/supabase'
 import { automaticSync, syncData } from '../src/data/sync'
@@ -59,6 +59,52 @@ async function workoutTree() {
 }
 
 describe('local primary storage', () => {
+  it('suggests the most frequent first exercise in the last ten workouts, breaking ties by recency', async () => {
+    const group = await createLocalRow('body_part_groups', groupInput())
+    const exerciseA = await createLocalRow('exercises', {
+      name: 'A', body_part_group_id: group.id, machine: false, notes: null, strava_exercise_type: null, is_deleted: false,
+    })
+    const exerciseB = await createLocalRow('exercises', {
+      name: 'B', body_part_group_id: group.id, machine: false, notes: null, strava_exercise_type: null, is_deleted: false,
+    })
+    async function addWorkout(day: number, firstId: string, includeLaterExercise = false) {
+      const start = new Date(Date.UTC(2026, 9, day, 9))
+      const workout = await createLocalRow('workouts', {
+        start_time: start.toISOString(), end_time: null, gym_id: null, note: null, is_deleted: false,
+      })
+      const first = await createWorkoutExercise({ workoutId: workout.id, exerciseId: firstId, order: 1 })
+      await createWorkoutSet({ workoutExerciseId: first.id, setNumber: 1, timestamp: start, isWarmup: false, weight: 20, reps: 8 })
+      if (includeLaterExercise) {
+        const later = await createWorkoutExercise({ workoutId: workout.id, exerciseId: exerciseA.id, order: 0 })
+        await createWorkoutSet({ workoutExerciseId: later.id, setNumber: 1, timestamp: new Date(start.getTime() + 1000), isWarmup: false, weight: 20, reps: 8 })
+      }
+    }
+
+    for (let day = 1; day <= 11; day++) {
+      await addWorkout(day, day <= 6 ? exerciseA.id : exerciseB.id, day === 11)
+    }
+    expect((await suggestStartingExercise(new Date(Date.UTC(2026, 9, 5))))?.id).toBe(exerciseA.id)
+    expect((await suggestStartingExercise(new Date(Date.UTC(2026, 9, 12))))?.id).toBe(exerciseB.id)
+    await addWorkout(12, exerciseA.id)
+    expect((await suggestStartingExercise(new Date(Date.UTC(2026, 9, 13))))?.id).toBe(exerciseA.id)
+    for (let day = 13; day <= 22; day++) {
+      await createLocalRow('workouts', {
+        start_time: new Date(Date.UTC(2026, 9, day, 9)).toISOString(),
+        end_time: null, gym_id: null, note: null, is_deleted: false,
+      })
+    }
+    expect(await suggestStartingExercise(new Date(Date.UTC(2026, 9, 23)))).toBeNull()
+  })
+
+  it('does not suggest an exercise when recent workouts have no active sets', async () => {
+    expect(await suggestStartingExercise(new Date('2026-10-02T00:00:00Z'))).toBeNull()
+    const { exercise, set } = await workoutTree()
+    const before = new Date('2026-10-02T00:00:00Z')
+    expect((await suggestStartingExercise(before))?.id).toBe(exercise.id)
+    await deleteLocalRow('workout_sets', set.id)
+    expect(await suggestStartingExercise(before)).toBeNull()
+  })
+
   it('initializes only Strength limit from the latest earlier workout with sets', async () => {
     const { exercise, entry } = await workoutTree()
     const currentRow = await createLocalRow('workouts', {

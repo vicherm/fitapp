@@ -7,7 +7,7 @@ export interface WorkoutState {
   workout: Workout | null
   isLoading: boolean
   error: string | null
-  startWorkout: (gymId: string) => Promise<void>
+  startWorkout: (gymId: string) => Promise<Workout>
   assignGymToWorkout: (workoutId: string, gymId: string) => Promise<void>
 }
 
@@ -48,7 +48,9 @@ export default function useWorkout(): WorkoutState {
   }, [])
 
   async function startWorkout(gymId: string) {
-    setWorkout(await createWorkout({ startTime: new Date(), gymId }))
+    const created = await createWorkout({ startTime: new Date(), gymId })
+    setWorkout(created)
+    return created
   }
 
   async function assignGymToWorkout(workoutId: string, gymId: string) {
